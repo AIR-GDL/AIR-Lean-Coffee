@@ -1,0 +1,51 @@
+import mongoose, { Document, Model, Schema } from 'mongoose';
+import { nanoid } from 'nanoid';
+
+export interface IBoard extends Document {
+  slug: string;
+  name: string;
+  password?: string;
+  createdBy: mongoose.Types.ObjectId;
+  admins: mongoose.Types.ObjectId[];
+  members: mongoose.Types.ObjectId[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const BoardSchema = new Schema<IBoard>({
+  slug: {
+    type: String,
+    required: true,
+    unique: true,
+    default: () => nanoid(10),
+    index: true,
+  },
+  name: {
+    type: String,
+    required: [true, 'Board name is required'],
+    trim: true,
+  },
+  password: {
+    type: String,
+    required: false,
+  },
+  createdBy: {
+    type: Schema.Types.ObjectId,
+    ref: 'User',
+    required: true,
+  },
+  admins: [{
+    type: Schema.Types.ObjectId,
+    ref: 'User',
+  }],
+  members: [{
+    type: Schema.Types.ObjectId,
+    ref: 'User',
+  }],
+}, {
+  timestamps: true,
+});
+
+const Board: Model<IBoard> = mongoose.models.Board || mongoose.model<IBoard>('Board', BoardSchema);
+
+export default Board;

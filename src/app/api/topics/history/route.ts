@@ -1,13 +1,23 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await connectDB();
+
+    const { searchParams } = new URL(request.url);
+    const boardId = searchParams.get('boardId');
+
+    if (!boardId) {
+      return NextResponse.json(
+        { error: 'boardId query parameter is required' },
+        { status: 400 }
+      );
+    }
     
-    // Fetch all topics with status 'discussed', sorted by discussedAt descending
-    const discussedTopics = await Topic.find({ status: 'discussed' })
+    // Fetch all topics with status 'discussed' for this board, sorted by discussedAt descending
+    const discussedTopics = await Topic.find({ boardId, status: 'discussed' })
       .sort({ discussedAt: -1 });
     
     return NextResponse.json(discussedTopics, { status: 200 });

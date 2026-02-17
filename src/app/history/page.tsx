@@ -36,7 +36,9 @@ export default function HistoryPage() {
 
   const loadHistory = async () => {
     try {
-      const data = await fetchDiscussionHistory();
+      // Legacy page: no boardId available, fetch empty
+      // History is now accessed via /[boardSlug] sidebar
+      const data = await fetchDiscussionHistory('');
       // Show only archived topics (completed discussions)
       const filteredData = data.filter(topic => topic.archived === true);
       setHistory(filteredData);

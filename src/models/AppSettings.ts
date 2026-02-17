@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 interface AppSettings {
+  boardId: mongoose.Types.ObjectId;
   votesPerUser: number;
   minDiscussionMinutes: number;
   maxDiscussionMinutes: number;
@@ -8,6 +9,13 @@ interface AppSettings {
 }
 
 const AppSettingsSchema = new mongoose.Schema<AppSettings>({
+  boardId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Board',
+    required: true,
+    unique: true,
+    index: true,
+  },
   votesPerUser: {
     type: Number,
     required: true,
@@ -38,13 +46,12 @@ const AppSettingsSchema = new mongoose.Schema<AppSettings>({
   timestamps: true,
 });
 
-// Ensure only one document exists for global settings
+// Ensure only one settings document per board
 AppSettingsSchema.pre('save', async function() {
-  const count = await mongoose.models.AppSettings?.countDocuments() || 0;
-  if (count > 0 && !this.isNew) {
-    const existing = await mongoose.models.AppSettings.findOne();
-    if (existing && existing._id.toString() !== this._id.toString()) {
-      throw new Error('Only one global settings document is allowed');
+  if (this.isNew) {
+    const count = await mongoose.models.AppSettings?.countDocuments({ boardId: this.boardId }) || 0;
+    if (count > 0) {
+      throw new Error('Settings already exist for this board');
     }
   }
 });

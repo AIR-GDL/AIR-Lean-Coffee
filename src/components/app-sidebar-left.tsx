@@ -12,6 +12,7 @@ import {
   LifeBuoy,
   Send,
   MoreHorizontal,
+  Share2,
 } from 'lucide-react';
 
 import {
@@ -39,14 +40,28 @@ interface AppSidebarLeftProps extends React.ComponentProps<typeof Sidebar> {
   onReportBug?: () => void;
   currentView?: ViewType;
   onNavigate?: (view: ViewType) => void;
+  boardSlug?: string;
+  boardName?: string;
 }
 
 export function AppSidebarLeft({
   onReportBug,
   currentView = 'board',
   onNavigate,
+  boardSlug,
+  boardName,
   ...props
 }: AppSidebarLeftProps) {
+  const [showCopied, setShowCopied] = React.useState(false);
+
+  const handleShareBoard = () => {
+    if (!boardSlug) return;
+    const url = `${window.location.origin}/${boardSlug}`;
+    navigator.clipboard.writeText(url).then(() => {
+      setShowCopied(true);
+      setTimeout(() => setShowCopied(false), 2000);
+    });
+  };
 
   return (
     <Sidebar collapsible="icon" className="border-r-0" {...props}>
@@ -78,9 +93,9 @@ export function AppSidebarLeft({
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton isActive={currentView === 'board'} tooltip="AIR Board" onClick={() => onNavigate?.('board')}>
+                <SidebarMenuButton isActive={currentView === 'board'} tooltip={boardName || 'Board'} onClick={() => onNavigate?.('board')}>
                   <Coffee className="text-[#005596]" />
-                  <span>AIR Board</span>
+                  <span>{boardName || 'Board'}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -151,6 +166,14 @@ export function AppSidebarLeft({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </SidebarMenuItem>
+              {boardSlug && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton tooltip={showCopied ? 'Copied!' : 'Share Board'} onClick={handleShareBoard}>
+                    <Share2 />
+                    <span>{showCopied ? 'Link Copied!' : 'Share Board'}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip="Feedback" asChild>
                   <a href="mailto:carlos.diaz@improving.com">

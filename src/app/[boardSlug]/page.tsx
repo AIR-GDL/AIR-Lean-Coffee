@@ -1,0 +1,305 @@
+'use client';
+
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { User, Board } from '@/types';
+import { LoginForm } from '@/components/login-form';
+import BoardComponent from '@/components/Board';
+import HistoryView from '@/components/HistoryView';
+import BugsView from '@/components/BugsView';
+import ReportsView from '@/components/ReportsView';
+import ChangelogView from '@/components/ChangelogView';
+import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
+import { AppSidebarLeft } from '@/components/app-sidebar-left';
+import { AppSidebarRight } from '@/components/app-sidebar-right';
+import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { useUsers } from '@/hooks/useUsers';
+import { usePresenceChannel } from '@/hooks/usePusher';
+import { EVENTS } from '@/lib/pusher-client';
+import { updateUserRole, fetchBoardBySlug, joinBoard } from '@/lib/api';
+import BugReportModal from '@/components/BugReportModal';
+import JoinBoardDialog from '@/components/JoinBoardDialog';
+
+type ViewType = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
+
+interface TimerSettings {
+  durationMinutes: number;
+  isRunning: boolean;
+  startTime: number | null;
+  remainingSeconds: number | null;
+  currentTopicId: string | null;
+  isPaused: boolean;
+  pausedRemainingSeconds: number | null;
+}
+
+export default function BoardPage() {
+  const params = useParams();
+  const router = useRouter();
+  const boardSlug = params.boardSlug as string;
+
+  const [user, setUser] = useState<User | null>(null);
+  const [board, setBoard] = useState<Board | null>(null);
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [isBoardLoading, setIsBoardLoading] = useState(true);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [showBugReportModal, setShowBugReportModal] = useState(false);
+  const [showJoinDialog, setShowJoinDialog] = useState(false);
+  const [selectedParticipants, setSelectedParticipants] = useState<Set<string>>(new Set());
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [showDeleteParticipantsModal, setShowDeleteParticipantsModal] = useState(false);
+  const [currentView, setCurrentView] = useState<ViewType>('board');
+  const [bugFilters, setBugFilters] = useState({ severity: [] as string[], status: [] as string[], searchQuery: '' });
+
+  const [timerSettings, setTimerSettings] = useLocalStorage<TimerSettings>(`lean-coffee-timer-${boardSlug}`, {
+    durationMinutes: 5,
+    isRunning: false,
+    startTime: null,
+    remainingSeconds: null,
+    currentTopicId: null,
+    isPaused: false,
+    pausedRemainingSeconds: null,
+  });
+
+  const { users, mutate: mutateUsers } = useUsers(board?._id);
+
+  const presenceInfo = useMemo(() => {
+    if (!user) return null;
+    return { email: user.email, name: user.name };
+  }, [user]);
+  const { onlineUsers } = usePresenceChannel(presenceInfo);
+
+  // Load user from session
+  useEffect(() => {
+    try {
+      const storedUser = sessionStorage.getItem('lean-coffee-user');
+      if (storedUser) {
+        setUser(JSON.parse(storedUser));
+      }
+    } catch (error) {
+      console.error('Failed to load user from sessionStorage:', error);
+    } finally {
+      setIsHydrated(true);
+    }
+  }, []);
+
+  // Load board data
+  useEffect(() => {
+    const loadBoard = async () => {
+      try {
+        const boardData = await fetchBoardBySlug(boardSlug);
+        setBoard(boardData);
+      } catch {
+        setBoardError('Board not found');
+      } finally {
+        setIsBoardLoading(false);
+      }
+    };
+    loadBoard();
+  }, [boardSlug]);
+
+  // Auto-join board after login if user is not a member
+  useEffect(() => {
+    if (!user || !board) return;
+
+    const isMember = board.members?.includes(user._id);
+    if (!isMember) {
+      if (board.hasPassword) {
+        setShowJoinDialog(true);
+      } else {
+        handleJoinBoard();
+      }
+    }
+  }, [user, board]);
+
+  const handleJoinBoard = async (password?: string) => {
+    if (!user || !board) return;
+    try {
+      const updatedBoard = await joinBoard(boardSlug, {
+        userEmail: user.email,
+        password,
+      });
+      setBoard(updatedBoard);
+      setShowJoinDialog(false);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'PASSWORD_REQUIRED') {
+        setShowJoinDialog(true);
+      } else {
+        throw error;
+      }
+    }
+  };
+
+  const handleRegister = async (newUser: User) => {
+    setUser(newUser);
+    try {
+      sessionStorage.setItem('lean-coffee-user', JSON.stringify(newUser));
+    } catch (error) {
+      console.error('Failed to save user to sessionStorage:', error);
+    }
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    try {
+      sessionStorage.removeItem('lean-coffee-user');
+    } catch (error) {
+      console.error('Failed to clear sessionStorage:', error);
+    }
+    router.push('/');
+  };
+
+  const durationDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const broadcastEvent = useCallback(async (eventName: string, data: Record<string, unknown>) => {
+    try {
+      await fetch('/api/pusher/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventName, data, boardId: board?._id }),
+      });
+    } catch (error) {
+      console.error('Failed to broadcast event:', error);
+    }
+  }, [board?._id]);
+
+  const handleTimerChange = useCallback((minutes: number) => {
+    setTimerSettings((prev) => ({ ...prev, durationMinutes: minutes }));
+
+    if (durationDebounceRef.current) {
+      clearTimeout(durationDebounceRef.current);
+    }
+    durationDebounceRef.current = setTimeout(() => {
+      broadcastEvent(EVENTS.DURATION_CHANGED, {
+        durationMinutes: minutes,
+        changedBy: user?.email || '',
+      });
+    }, 500);
+  }, [user?.email, broadcastEvent, setTimerSettings]);
+
+  const handleToggleParticipantSelection = (userId: string) => {
+    const newSelected = new Set(selectedParticipants);
+    if (newSelected.has(userId)) {
+      newSelected.delete(userId);
+    } else {
+      newSelected.add(userId);
+    }
+    setSelectedParticipants(newSelected);
+  };
+
+  const handleDeleteParticipants = () => {
+    if (selectedParticipants.size > 0) {
+      setShowDeleteParticipantsModal(true);
+    }
+  };
+
+  const handleRoleChange = useCallback(async (userId: string, newRole: 'admin' | 'user') => {
+    try {
+      const roles = newRole === 'admin' ? ['admin'] : ['user'];
+      const updatedUser = await updateUserRole(userId, roles);
+      await mutateUsers();
+      if (user && updatedUser.email === user.email) {
+        const newUser = { ...user, roles: updatedUser.roles };
+        setUser(newUser);
+        sessionStorage.setItem('lean-coffee-user', JSON.stringify(newUser));
+      }
+    } catch (error) {
+      console.error('Failed to update user role:', error);
+    }
+  }, [user, mutateUsers]);
+
+  if (!isHydrated || isBoardLoading) {
+    return null;
+  }
+
+  if (boardError) {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6">
+        <h1 className="text-2xl font-bold text-gray-900">Board Not Found</h1>
+        <p className="text-muted-foreground">The board you&apos;re looking for doesn&apos;t exist.</p>
+        <button
+          onClick={() => router.push('/')}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+        >
+          Go Home
+        </button>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10" style={{ backgroundImage: 'linear-gradient(120deg, rgba(253, 251, 251, 0.7) 0%, rgba(235, 237, 238, 0.7) 100%)'}}>
+        <div className="flex w-full max-w-sm flex-col gap-6">
+          <LoginForm onRegister={handleRegister} boardSlug={boardSlug} boardName={board?.name} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <SidebarProvider>
+        <AppSidebarLeft
+          onReportBug={() => setShowBugReportModal(true)}
+          currentView={currentView}
+          onNavigate={setCurrentView}
+          boardSlug={boardSlug}
+          boardName={board?.name}
+        />
+        <SidebarInset className="flex flex-col h-svh overflow-hidden">
+          {currentView === 'board' && (
+            <BoardComponent
+              user={user}
+              boardId={board?._id}
+              boardName={board?.name}
+              onLogout={handleLogout}
+              timerSettings={timerSettings}
+              setTimerSettings={setTimerSettings}
+              setUser={setUser}
+              selectedParticipants={selectedParticipants}
+              setSelectedParticipants={setSelectedParticipants}
+              isSelectMode={isSelectMode}
+              setIsSelectMode={setIsSelectMode}
+              showDeleteParticipantsModal={showDeleteParticipantsModal}
+              setShowDeleteParticipantsModal={setShowDeleteParticipantsModal}
+            />
+          )}
+          {currentView === 'history' && <HistoryView boardId={board?._id} />}
+          {currentView === 'reports' && <ReportsView boardId={board?._id} />}
+          {currentView === 'bugs' && <BugsView filters={bugFilters} />}
+          {currentView === 'changelog' && <ChangelogView />}
+        </SidebarInset>
+        <AppSidebarRight
+          user={user}
+          timerSettings={timerSettings}
+          onTimerChange={handleTimerChange}
+          participants={users}
+          onLogout={handleLogout}
+          selectedParticipants={selectedParticipants}
+          isSelectMode={isSelectMode}
+          onToggleSelectMode={() => setIsSelectMode(!isSelectMode)}
+          onToggleParticipantSelection={handleToggleParticipantSelection}
+          onDeleteParticipants={handleDeleteParticipants}
+          onlineUsers={onlineUsers}
+          onRoleChange={handleRoleChange}
+          currentView={currentView}
+          bugFilters={bugFilters}
+          onBugFiltersChange={setBugFilters}
+        />
+      </SidebarProvider>
+
+      <BugReportModal
+        isOpen={showBugReportModal}
+        onClose={() => setShowBugReportModal(false)}
+      />
+
+      {showJoinDialog && board && (
+        <JoinBoardDialog
+          boardName={board.name}
+          onJoin={handleJoinBoard}
+          onCancel={() => router.push('/')}
+        />
+      )}
+    </>
+  );
+}

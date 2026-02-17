@@ -2,6 +2,53 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [3.0.0] - 16 Feb 2026
+
+### 🎉 Major Release — Multi-Board System
+
+### ⚠️ Breaking Changes
+- **`MONGODB_DB_NAME` is now required** — no default fallback; must be defined in `.env.local`
+- **All API routes are board-scoped** — `GET /api/topics`, `GET /api/topics/history`, `GET /api/settings`, `POST /api/settings` now require `boardId`
+- **Routing changed** — board UI moved from `/` to `/[boardSlug]` (e.g., `/xM0AJXRiit`); root `/` now shows the board list
+
+### Added
+- **Multi-board system** with unique nanoId-based URLs for each board
+  - Create, join, and share boards via URL
+  - Optional password protection for boards (bcrypt hashed)
+  - Board-scoped topics, settings, and Pusher channels
+- **Board admin management** — admins can invite other admins by email from the board list
+  - Shield icon on board cards for admin management
+  - Board creator cannot be removed from admins
+- **Board list landing page** — after login, users see their boards and can create new ones
+- **Share Board button** in sidebar — copies the board URL to clipboard
+- **`POST /api/boards`** — create a new board
+- **`GET /api/boards`** — list boards for a user
+- **`GET /api/boards/[slug]`** — get board by slug
+- **`POST /api/boards/[slug]/join`** — join a board (with optional password)
+- **`POST /api/boards/[slug]/admins`** — add admin (admin-only)
+- **`DELETE /api/boards/[slug]/admins`** — remove admin (admin-only)
+- **Join Board dialog** with password prompt for protected boards
+- **Create Board dialog** with optional password protection
+- **Migration documentation** at `docs/BOARD-MIGRATION.md`
+
+### Changed
+- **Board model** — new `admins` array field for board-level admin roles
+- **Topic model** — added `boardId` field (required, indexed)
+- **AppSettings model** — added `boardId` field (required, unique per board)
+- **User model** — added `boards` array to track board memberships
+- **Landing page** simplified to login → board list flow
+- **LoginForm** — shows board name context when accessing via board URL
+- **Sidebar** — dynamic board name, Share Board button, removed "AIR Board" label
+- **All Pusher channels** are now board-scoped (`lean-coffee-<boardId>`)
+- **Removed all "AIR" branding** — renamed to "Lean Coffee" throughout
+
+### 🛠️ Technical
+- **New dependencies**: `nanoid`, `bcryptjs`, `@types/bcryptjs`
+- **Board model** (`src/models/Board.ts`) with slug, name, password, admins, members
+- **Dynamic routing** via `src/app/[boardSlug]/page.tsx`
+- **Board-scoped hooks**: `useTopics(boardId)`, `useUsers(boardId)`
+- **Board-scoped Pusher**: `usePusherTopics({ boardId })`, channel names include boardId
+
 ## [2.0.1] - 16 Feb 2026
 
 ### 🔧 Maintenance

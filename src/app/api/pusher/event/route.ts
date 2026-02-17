@@ -4,7 +4,7 @@ import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { eventName, data } = body;
+    const { eventName, data, boardId } = body;
 
     if (!eventName || !data) {
       return NextResponse.json(
@@ -21,7 +21,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, eventName, data);
+    const channelName = boardId
+      ? `${CHANNELS.LEAN_COFFEE}-${boardId}`
+      : CHANNELS.LEAN_COFFEE;
+    await pusherServer?.trigger(channelName, eventName, data);
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {

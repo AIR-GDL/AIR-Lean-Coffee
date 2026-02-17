@@ -3,6 +3,7 @@ import { usePusher } from '@/context/PusherContext';
 import type { Topic } from '@/types';
 
 interface UsePusherTopicsProps {
+  boardId?: string;
   onTopicCreated?: (topic: Topic) => void;
   onTopicUpdated?: (topic: Topic) => void;
   onTopicDeleted?: (topicId: string) => void;
@@ -10,6 +11,7 @@ interface UsePusherTopicsProps {
 }
 
 export function usePusherTopics({
+  boardId,
   onTopicCreated,
   onTopicUpdated,
   onTopicDeleted,
@@ -24,7 +26,8 @@ export function usePusherTopics({
   }, [onTopicCreated, onTopicUpdated, onTopicDeleted, onTopicStatusChanged]);
 
   useEffect(() => {
-    const channel = subscribe('topics');
+    const channelName = boardId ? `topics-${boardId}` : 'topics';
+    const channel = subscribe(channelName);
     if (!channel) return;
 
     // Listen for topic created event
@@ -60,24 +63,26 @@ export function usePusherTopics({
       if (callbacksRef.current.onTopicUpdated) channel.unbind('topic-updated');
       if (callbacksRef.current.onTopicDeleted) channel.unbind('topic-deleted');
       if (callbacksRef.current.onTopicStatusChanged) channel.unbind('topic-status-changed');
-      unsubscribe('topics');
+      unsubscribe(channelName);
     };
-  }, [subscribe, unsubscribe]);
+  }, [subscribe, unsubscribe, boardId]);
 }
 
 // Helper function to trigger topic events
 export async function triggerTopicEvent(
   event: 'topic-created' | 'topic-updated' | 'topic-deleted' | 'topic-status-changed',
-  data: any
+  data: any,
+  boardId?: string
 ) {
   try {
+    const channel = boardId ? `topics-${boardId}` : 'topics';
     await fetch('/api/pusher/topics', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         event,
         data,
-        channel: 'topics',
+        channel,
       }),
     });
   } catch (error) {

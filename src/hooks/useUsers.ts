@@ -3,18 +3,21 @@ import { User } from '@/types';
 import { fetchAllUsers } from '@/lib/api';
 import { usePusherUsers } from './usePusherUsers';
 
-export function useUsers() {
-  const { data, error, isLoading, mutate } = useSWR<User[]>('/api/users/all', fetchAllUsers, {
-    revalidateOnFocus: true,
-  });
+export function useUsers(boardId?: string) {
+  const { data, error, isLoading, mutate } = useSWR<User[]>(
+    boardId ? `/api/users/all?boardId=${boardId}` : '/api/users/all',
+    () => fetchAllUsers(boardId),
+    { revalidateOnFocus: true }
+  );
 
   // Subscribe to Pusher events for real-time updates
   usePusherUsers({
+    roomId: boardId || 'global',
     onUserJoined: () => mutate(),
     onUserLeft: () => mutate(),
     onUserUpdated: () => mutate(),
     onVotesUpdated: () => mutate(),
-    onUserOnline: () => mutate(), // Also update when users go online/offline
+    onUserOnline: () => mutate(),
   });
 
   return {
