@@ -1,6 +1,6 @@
 'use client';
 
-import Lottie from 'lottie-react';
+import { Lottie } from 'lottie-react';
 import { useEffect, useState } from 'react';
 
 interface LottieLoaderProps {
@@ -44,7 +44,8 @@ export default function LottieLoader({ message = 'Loading...', preloadedAnimatio
       <div className="flex flex-col items-center gap-4">
         {animationData && (
           <Lottie
-            animationData={animationData}
+            src={animationData}
+            autoplay
             loop
             className="w-20 h-20"
           />
