@@ -44,6 +44,7 @@ export default function BoardPage() {
   const [boardError, setBoardError] = useState<string | null>(null);
   const [showBugReportModal, setShowBugReportModal] = useState(false);
   const [showJoinDialog, setShowJoinDialog] = useState(false);
+  const [isJoining, setIsJoining] = useState(false);
   const [selectedParticipants, setSelectedParticipants] = useState<Set<string>>(new Set());
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [showDeleteParticipantsModal, setShowDeleteParticipantsModal] = useState(false);
@@ -97,22 +98,26 @@ export default function BoardPage() {
     loadBoard();
   }, [boardSlug]);
 
+  // Derive membership status
+  const isMember = !!(user && board && board.members?.includes(user._id));
+  const needsPassword = !!(user && board && !isMember && board.hasPassword);
+
   // Auto-join board after login if user is not a member
   useEffect(() => {
     if (!user || !board) return;
+    if (board.members?.includes(user._id)) return;
 
-    const isMember = board.members?.includes(user._id);
-    if (!isMember) {
-      if (board.hasPassword) {
-        setShowJoinDialog(true);
-      } else {
-        handleJoinBoard();
-      }
+    if (board.hasPassword) {
+      setShowJoinDialog(true);
+    } else {
+      setIsJoining(true);
+      handleJoinBoard().finally(() => setIsJoining(false));
     }
   }, [user, board]);
 
   const handleJoinBoard = async (password?: string) => {
     if (!user || !board) return;
+    setIsJoining(true);
     try {
       const updatedBoard = await joinBoard(boardSlug, {
         userEmail: user.email,
@@ -126,6 +131,8 @@ export default function BoardPage() {
       } else {
         throw error;
       }
+    } finally {
+      setIsJoining(false);
     }
   };
 
@@ -236,6 +243,31 @@ export default function BoardPage() {
     );
   }
 
+  // Gate: user must be a confirmed member before seeing the board
+  if (!isMember) {
+    return (
+      <>
+        {(needsPassword || showJoinDialog) && board && (
+          <JoinBoardDialog
+            boardName={board.name}
+            onJoin={handleJoinBoard}
+            onCancel={() => router.push('/')}
+          />
+        )}
+        {isJoining && (
+          <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6">
+            <p className="text-muted-foreground">Joining board...</p>
+          </div>
+        )}
+        {!isJoining && !needsPassword && !showJoinDialog && (
+          <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6">
+            <p className="text-muted-foreground">Preparing board...</p>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <SidebarProvider>
@@ -245,6 +277,7 @@ export default function BoardPage() {
           onNavigate={setCurrentView}
           boardSlug={boardSlug}
           boardName={board?.name}
+          userEmail={user.email}
         />
         <SidebarInset className="flex flex-col h-svh overflow-hidden">
           {currentView === 'board' && (
@@ -293,13 +326,6 @@ export default function BoardPage() {
         onClose={() => setShowBugReportModal(false)}
       />
 
-      {showJoinDialog && board && (
-        <JoinBoardDialog
-          boardName={board.name}
-          onJoin={handleJoinBoard}
-          onCancel={() => router.push('/')}
-        />
-      )}
     </>
   );
 }

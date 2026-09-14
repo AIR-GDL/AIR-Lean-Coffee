@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Board, User } from '@/types';
@@ -8,7 +8,9 @@ import { fetchUserBoards, createBoard } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Coffee, Lock, Users, LogOut, Shield } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Plus, Coffee, Lock, Users, LogOut, Shield, Search } from 'lucide-react';
 import { APP_VERSION } from '@/lib/version';
 import CreateBoardDialog from './CreateBoardDialog';
 import ManageBoardAdminsDialog from './ManageBoardAdminsDialog';
@@ -24,6 +26,27 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [managingBoard, setManagingBoard] = useState<Board | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'member'>('all');
+
+  const filteredBoards = useMemo(() => {
+    let result = boards;
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(
+        (b) => b.name.toLowerCase().includes(q) || b.slug.toLowerCase().includes(q)
+      );
+    }
+
+    if (roleFilter === 'admin') {
+      result = result.filter((b) => b.admins?.includes(user._id));
+    } else if (roleFilter === 'member') {
+      result = result.filter((b) => !b.admins?.includes(user._id));
+    }
+
+    return result;
+  }, [boards, searchQuery, roleFilter, user._id]);
 
   useEffect(() => {
     loadBoards();
@@ -105,54 +128,95 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-3">
-            {boards.map((board) => (
-              <Card
-                key={board._id}
-                className="cursor-pointer hover:shadow-md transition-shadow"
-                onClick={() => handleBoardClick(board.slug)}
-              >
-                <CardContent className="flex items-center justify-between p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50">
-                      <Coffee className="h-5 w-5 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="font-medium">{board.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        /{board.slug}
-                      </p>
-                    </div>
+          <div className="flex flex-col gap-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search boards..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="flex gap-1 bg-muted rounded-lg p-1">
+                {(['all', 'admin', 'member'] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    onClick={() => setRoleFilter(filter)}
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+                      roleFilter === filter
+                        ? 'bg-white text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {filter === 'all' ? 'All' : filter === 'admin' ? 'Admin' : 'Member'}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-muted-foreground ml-auto">
+                {filteredBoards.length} of {boards.length} boards
+              </span>
+            </div>
+
+            <ScrollArea className="max-h-[60vh]">
+              <div className="grid gap-2 pr-3">
+                {filteredBoards.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 gap-2">
+                    <p className="text-sm text-muted-foreground">No boards match your search</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {board.admins?.includes(user._id) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 px-2"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setManagingBoard(board);
-                        }}
-                        title="Manage Admins"
-                      >
-                        <Shield className="h-4 w-4 text-blue-600" />
-                      </Button>
-                    )}
-                    {board.hasPassword && (
-                      <Badge variant="secondary" className="text-xs">
-                        <Lock className="h-3 w-3 mr-1" />
-                        Protected
-                      </Badge>
-                    )}
-                    <Badge variant="outline" className="text-xs">
-                      <Users className="h-3 w-3 mr-1" />
-                      {board.members?.length || 0}
-                    </Badge>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                ) : (
+                  filteredBoards.map((board) => (
+                    <Card
+                      key={board._id}
+                      className="cursor-pointer hover:shadow-md transition-shadow"
+                      onClick={() => handleBoardClick(board.slug)}
+                    >
+                      <CardContent className="flex items-center justify-between p-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50 shrink-0">
+                            <Coffee className="h-5 w-5 text-blue-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium truncate">{board.name}</p>
+                            <p className="text-xs text-muted-foreground truncate">
+                              /{board.slug}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {board.admins?.includes(user._id) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 px-2"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setManagingBoard(board);
+                              }}
+                              title="Manage Admins"
+                            >
+                              <Shield className="h-4 w-4 text-blue-600" />
+                            </Button>
+                          )}
+                          {board.hasPassword && (
+                            <Badge variant="secondary" className="text-xs">
+                              <Lock className="h-3 w-3 mr-1" />
+                              Protected
+                            </Badge>
+                          )}
+                          <Badge variant="outline" className="text-xs">
+                            <Users className="h-3 w-3 mr-1" />
+                            {board.members?.length || 0}
+                          </Badge>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
           </div>
         )}
 

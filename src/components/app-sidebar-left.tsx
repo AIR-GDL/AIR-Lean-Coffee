@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   Coffee,
   History,
@@ -13,7 +15,11 @@ import {
   Send,
   MoreHorizontal,
   Share2,
+  ChevronRight,
+  Home,
 } from 'lucide-react';
+import { Board } from '@/types';
+import { fetchUserBoards } from '@/lib/api';
 
 import {
   Sidebar,
@@ -27,6 +33,11 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +53,7 @@ interface AppSidebarLeftProps extends React.ComponentProps<typeof Sidebar> {
   onNavigate?: (view: ViewType) => void;
   boardSlug?: string;
   boardName?: string;
+  userEmail?: string;
 }
 
 export function AppSidebarLeft({
@@ -50,9 +62,20 @@ export function AppSidebarLeft({
   onNavigate,
   boardSlug,
   boardName,
+  userEmail,
   ...props
 }: AppSidebarLeftProps) {
-  const [showCopied, setShowCopied] = React.useState(false);
+  const router = useRouter();
+  const [showCopied, setShowCopied] = useState(false);
+  const [userBoards, setUserBoards] = useState<Board[]>([]);
+  const [isBoardsOpen, setIsBoardsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!userEmail) return;
+    fetchUserBoards(userEmail)
+      .then(setUserBoards)
+      .catch((err) => console.error('Failed to load boards for sidebar:', err));
+  }, [userEmail]);
 
   const handleShareBoard = () => {
     if (!boardSlug) return;
@@ -101,6 +124,45 @@ export function AppSidebarLeft({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        <div className="mx-2 border-b border-sidebar-border" />
+
+        {userBoards.length > 0 && (
+          <Collapsible open={isBoardsOpen} onOpenChange={setIsBoardsOpen} className="group/boards">
+            <SidebarGroup>
+              <SidebarGroupLabel asChild>
+                <CollapsibleTrigger className="flex w-full items-center justify-between">
+                  My Boards ({userBoards.length})
+                  <ChevronRight className="h-4 w-4 transition-transform duration-200 group-data-[state=open]/boards:rotate-90" />
+                </CollapsibleTrigger>
+              </SidebarGroupLabel>
+              <CollapsibleContent>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton tooltip="All Boards" onClick={() => router.push('/')}>
+                        <Home className="h-4 w-4" />
+                        <span>All Boards</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    {userBoards.map((b) => (
+                      <SidebarMenuItem key={b._id}>
+                        <SidebarMenuButton
+                          isActive={b.slug === boardSlug}
+                          tooltip={b.name}
+                          onClick={() => router.push(`/${b.slug}`)}
+                        >
+                          <Coffee className="h-4 w-4" />
+                          <span className="truncate">{b.name}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </CollapsibleContent>
+            </SidebarGroup>
+          </Collapsible>
+        )}
 
         <div className="mx-2 border-b border-sidebar-border" />
 
