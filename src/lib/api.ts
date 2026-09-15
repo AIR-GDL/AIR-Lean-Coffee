@@ -1,4 +1,4 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, User, Topic } from '@/types';
+import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board } from '@/types';
 
 // User API calls
 export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
@@ -16,9 +16,69 @@ export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
   return response.json();
 }
 
+// Board API calls
+export async function fetchUserBoards(email: string): Promise<Board[]> {
+  const response = await fetch(`/api/boards?email=${encodeURIComponent(email)}`, {
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to fetch boards');
+  }
+
+  return response.json();
+}
+
+export async function createBoard(data: CreateBoardRequest & { userEmail: string }): Promise<Board> {
+  const response = await fetch('/api/boards', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to create board');
+  }
+
+  return response.json();
+}
+
+export async function fetchBoardBySlug(slug: string): Promise<Board> {
+  const response = await fetch(`/api/boards/${slug}`, {
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Board not found');
+  }
+
+  return response.json();
+}
+
+export async function joinBoard(slug: string, data: JoinBoardRequest & { userEmail: string }): Promise<Board & { joined?: boolean; alreadyMember?: boolean }> {
+  const response = await fetch(`/api/boards/${slug}/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    if (error.requiresPassword) {
+      throw new Error('PASSWORD_REQUIRED');
+    }
+    throw new Error(error.error || 'Failed to join board');
+  }
+
+  return response.json();
+}
+
 // Topic API calls
-export async function fetchTopics(): Promise<Topic[]> {
-  const response = await fetch('/api/topics', {
+export async function fetchTopics(boardId: string): Promise<Topic[]> {
+  const response = await fetch(`/api/topics?boardId=${boardId}`, {
     cache: 'no-store',
   });
 
@@ -81,8 +141,9 @@ export async function deleteTopic(id: string): Promise<void> {
 }
 
 // Fetch all users
-export async function fetchAllUsers(): Promise<User[]> {
-  const response = await fetch('/api/users/all', {
+export async function fetchAllUsers(boardId?: string): Promise<User[]> {
+  const url = boardId ? `/api/users/all?boardId=${boardId}` : '/api/users/all';
+  const response = await fetch(url, {
     cache: 'no-store',
   });
 
@@ -166,9 +227,40 @@ export async function deleteUser(userId: string): Promise<void> {
   }
 }
 
+// Board admin management
+export async function addBoardAdmin(slug: string, adminEmail: string, requestedByEmail: string): Promise<{ message: string }> {
+  const response = await fetch(`/api/boards/${slug}/admins`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adminEmail, requestedByEmail }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to add admin');
+  }
+
+  return response.json();
+}
+
+export async function removeBoardAdmin(slug: string, adminEmail: string, requestedByEmail: string): Promise<{ message: string }> {
+  const response = await fetch(`/api/boards/${slug}/admins`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adminEmail, requestedByEmail }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to remove admin');
+  }
+
+  return response.json();
+}
+
 // Fetch discussion history
-export async function fetchDiscussionHistory(): Promise<Topic[]> {
-  const response = await fetch('/api/topics/history', {
+export async function fetchDiscussionHistory(boardId: string): Promise<Topic[]> {
+  const response = await fetch(`/api/topics/history?boardId=${boardId}`, {
     cache: 'no-store',
   });
 

@@ -9,7 +9,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 
-export default function HistoryView() {
+interface HistoryViewProps {
+  boardId?: string;
+}
+
+export default function HistoryView({ boardId }: HistoryViewProps) {
   const [history, setHistory] = useState<Topic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -19,7 +23,8 @@ export default function HistoryView() {
 
   const loadHistory = async () => {
     try {
-      const data = await fetchDiscussionHistory();
+      if (!boardId) return;
+      const data = await fetchDiscussionHistory(boardId);
       setHistory(data);
     } catch (error) {
       console.error('Failed to load history:', error);

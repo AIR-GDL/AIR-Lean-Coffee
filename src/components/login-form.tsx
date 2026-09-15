@@ -21,11 +21,15 @@ import { useGlobalLoader } from '@/context/LoaderContext';
 
 interface LoginFormProps extends React.ComponentProps<"div"> {
   onRegister: (user: User) => void;
+  boardSlug?: string;
+  boardName?: string;
 }
 
 export function LoginForm({
   className,
   onRegister,
+  boardSlug,
+  boardName,
   ...props
 }: LoginFormProps) {
   const [name, setName] = useState('');
@@ -66,6 +70,7 @@ export function LoginForm({
           name: name.trim(),
           email: email.trim().toLowerCase(),
         });
+        hideLoader();
         onRegister(user);
       } catch (error) {
         console.error('Registration error:', error);
@@ -95,9 +100,13 @@ export function LoginForm({
             <FieldGroup>
               <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2 text-center">
-                  <h1 className="text-2xl font-bold">Welcome to Lean Coffee</h1>
+                  <h1 className="text-2xl font-bold">
+                    {boardName ? `Join ${boardName}` : 'Welcome to Lean Coffee'}
+                  </h1>
                   <p className="text-muted-foreground text-balance text-sm">
-                    Enter your name and email to join the session
+                    {boardSlug
+                      ? 'Enter your name and email to join this board'
+                      : 'Enter your name and email to get started'}
                   </p>
                 </div>
                 <Field>

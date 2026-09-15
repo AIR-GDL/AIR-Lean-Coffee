@@ -65,7 +65,7 @@ export default function AppHeader({
           <div>
             <Image
               src="/lean_coffee_logo_long.svg"
-              alt="AIR Lean Coffee"
+              alt="Lean Coffee"
               width={150}
               height={45}
               priority

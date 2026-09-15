@@ -47,6 +47,8 @@ import SettingsView from './SettingsView';
 
 interface BoardProps {
   user: User;
+  boardId?: string;
+  boardName?: string;
   onLogout: () => void;
   timerSettings: TimerSettings;
   setTimerSettings: (value: TimerSettings | ((val: TimerSettings) => TimerSettings)) => void;
@@ -81,6 +83,8 @@ const columnIdToStatus = (columnId: ColumnType): 'to-discuss' | 'discussing' | '
 
 export default function Board({ 
   user: initialUser, 
+  boardId,
+  boardName,
   onLogout, 
   timerSettings, 
   setTimerSettings,
@@ -93,8 +97,8 @@ export default function Board({
   setShowDeleteParticipantsModal,
 }: BoardProps) {
   const router = useRouter();
-  const { topics, isLoading, mutate } = useTopics();
-  const { users, mutate: mutateUsers } = useUsers();
+  const { topics, isLoading, mutate } = useTopics(boardId);
+  const { users, mutate: mutateUsers } = useUsers(boardId);
   const { showLoader, hideLoader } = useGlobalLoader();
   const [user, setLocalUser] = useState<User>(initialUser);
 
@@ -453,10 +457,11 @@ export default function Board({
         title: newTopicTitle.trim(),
         description: newTopicDescription.trim(),
         author: user.name,
+        boardId: boardId || '',
       });
       
       // Trigger Pusher event
-      await triggerTopicEvent('topic-created', { topic: newTopic });
+      await triggerTopicEvent('topic-created', { topic: newTopic }, boardId);
       
       await mutate(); // Refresh topics
       setNewTopicTitle('');
@@ -995,7 +1000,7 @@ export default function Board({
       <header className="flex-shrink-0 bg-background sticky top-0 flex h-14 items-center gap-2 border-b px-4">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-4" />
-        <h1 className="text-lg font-semibold">AIR Board</h1>
+        <h1 className="text-lg font-semibold">{boardName || 'Lean Coffee Board'}</h1>
       </header>
 
       {/* Timer Display */}

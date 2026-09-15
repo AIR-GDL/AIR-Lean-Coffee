@@ -1,6 +1,7 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
 
 export interface ITopic extends Document {
+  boardId: mongoose.Types.ObjectId;
   title: string;
   description?: string;
   author: string;
@@ -21,6 +22,12 @@ export interface ITopic extends Document {
 }
 
 const TopicSchema = new Schema<ITopic>({
+  boardId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Board',
+    required: true,
+    index: true,
+  },
   title: {
     type: String,
     required: [true, 'Title is required'],

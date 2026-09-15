@@ -5,6 +5,7 @@ export interface IUser extends Document {
   email: string;
   votesRemaining: number;
   roles: string[];
+  boards: mongoose.Types.ObjectId[];
   createdAt: Date;
 }
 
@@ -28,6 +29,10 @@ const UserSchema = new Schema<IUser>({
     type: [String],
     default: ['user'],
   },
+  boards: [{
+    type: Schema.Types.ObjectId,
+    ref: 'Board',
+  }],
   createdAt: {
     type: Date,
     default: Date.now,

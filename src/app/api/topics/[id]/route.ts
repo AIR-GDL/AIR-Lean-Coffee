@@ -76,10 +76,11 @@ export async function PUT(
         await user.save();
       }
 
-      await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_UPDATED, {
+      const channelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
+      await pusherServer?.trigger(channelName, EVENTS.TOPIC_UPDATED, {
         topic,
       });
-      await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.USER_UPDATED, {
+      await pusherServer?.trigger(channelName, EVENTS.USER_UPDATED, {
         user,
       });
 
@@ -152,19 +153,20 @@ export async function PUT(
       await topic.save();
 
       // Trigger appropriate Pusher events based on status change
+      const channelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
       if (status === 'discussing' && discussionStartTime) {
-        await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.DISCUSSION_STARTED, {
+        await pusherServer?.trigger(channelName, EVENTS.DISCUSSION_STARTED, {
           topicId: id,
           startTime: discussionStartTime,
           durationMinutes: discussionDurationMinutes,
         });
       } else if (status === 'discussed') {
-        await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.DISCUSSION_FINISHED, {
+        await pusherServer?.trigger(channelName, EVENTS.DISCUSSION_FINISHED, {
           topicId: id,
         });
       }
 
-      await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_UPDATED, {
+      await pusherServer?.trigger(channelName, EVENTS.TOPIC_UPDATED, {
         topic,
       });
 
@@ -185,7 +187,8 @@ export async function PUT(
       );
     }
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_UPDATED, {
+    const updateChannelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
+    await pusherServer?.trigger(updateChannelName, EVENTS.TOPIC_UPDATED, {
       topic,
     });
 
@@ -217,7 +220,8 @@ export async function DELETE(
       );
     }
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_DELETED, {
+    const deleteChannelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
+    await pusherServer?.trigger(deleteChannelName, EVENTS.TOPIC_DELETED, {
       topicId: id,
     });
 

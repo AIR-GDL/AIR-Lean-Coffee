@@ -16,9 +16,10 @@ interface SettingsViewProps {
   onBack: () => void;
   user: User;
   onLogout: () => void;
+  boardId?: string;
 }
 
-export default function SettingsView({ onBack, user, onLogout }: SettingsViewProps) {
+export default function SettingsView({ onBack, user, onLogout, boardId }: SettingsViewProps) {
   const [settings, setSettings] = useState<AppSettings>({
     votesPerUser: 3,
     minDiscussionMinutes: 1,
@@ -33,7 +34,8 @@ export default function SettingsView({ onBack, user, onLogout }: SettingsViewPro
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const response = await fetch('/api/settings');
+        const url = boardId ? `/api/settings?boardId=${boardId}` : '/api/settings';
+        const response = await fetch(url);
         if (response.ok) {
           const data = await response.json();
           setSettings(data);
@@ -66,7 +68,7 @@ export default function SettingsView({ onBack, user, onLogout }: SettingsViewPro
             const response = await fetch('/api/settings', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(settingsToSave),
+              body: JSON.stringify({ ...settingsToSave, boardId }),
             });
 
             if (response.ok) {

@@ -24,7 +24,11 @@ interface VoteDistribution {
   count: number;
 }
 
-export default function ReportsView() {
+interface ReportsViewProps {
+  boardId?: string;
+}
+
+export default function ReportsView({ boardId }: ReportsViewProps) {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -38,7 +42,8 @@ export default function ReportsView() {
 
   const loadData = async () => {
     try {
-      const data = await fetchDiscussionHistory();
+      if (!boardId) return;
+      const data = await fetchDiscussionHistory(boardId);
       setTopics(data);
     } catch (error) {
       console.error('Failed to load discussion data:', error);

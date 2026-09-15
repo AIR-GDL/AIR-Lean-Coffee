@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import AppSettings from '@/models/AppSettings';
 
 interface AppSettingsData {
+  boardId?: string;
   votesPerUser: number;
   minDiscussionMinutes: number;
   maxDiscussionMinutes: number;
@@ -13,8 +14,18 @@ export async function GET(request: NextRequest) {
   try {
     await connectDB();
 
-    // Get global settings (there should be only one document)
-    const settings = await AppSettings.findOne({});
+    const { searchParams } = new URL(request.url);
+    const boardId = searchParams.get('boardId');
+
+    if (!boardId) {
+      return NextResponse.json(
+        { error: 'boardId query parameter is required' },
+        { status: 400 }
+      );
+    }
+
+    // Get settings for this board
+    const settings = await AppSettings.findOne({ boardId });
 
     if (!settings) {
       // Return default settings
@@ -69,8 +80,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Find existing settings or create new one
-    let settings = await AppSettings.findOne({});
+    const boardId = settingsData.boardId;
+
+    if (!boardId) {
+      return NextResponse.json(
+        { error: 'boardId is required' },
+        { status: 400 }
+      );
+    }
+
+    // Find existing settings for this board or create new one
+    let settings = await AppSettings.findOne({ boardId });
 
     if (settings) {
       // Update existing settings
@@ -80,8 +100,8 @@ export async function POST(request: NextRequest) {
       settings.hideArchivedTopics = settingsData.hideArchivedTopics;
       await settings.save();
     } else {
-      // Create new settings document
-      settings = await AppSettings.create(settingsData);
+      // Create new settings document for this board
+      settings = await AppSettings.create({ ...settingsData, boardId });
     }
 
     return NextResponse.json({ message: 'Settings saved successfully' });

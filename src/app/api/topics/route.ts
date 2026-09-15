@@ -3,11 +3,21 @@ import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await connectDB();
+
+    const { searchParams } = new URL(request.url);
+    const boardId = searchParams.get('boardId');
+
+    if (!boardId) {
+      return NextResponse.json(
+        { error: 'boardId query parameter is required' },
+        { status: 400 }
+      );
+    }
     
-    const topics = await Topic.find({}).sort({ createdAt: -1 });
+    const topics = await Topic.find({ boardId }).sort({ createdAt: -1 });
     
     return NextResponse.json(topics, { status: 200 });
   } catch (error) {
@@ -24,16 +34,17 @@ export async function POST(request: NextRequest) {
     await connectDB();
     
     const body = await request.json();
-    const { title, description, author } = body;
+    const { title, description, author, boardId } = body;
 
-    if (!title || !author) {
+    if (!title || !author || !boardId) {
       return NextResponse.json(
-        { error: 'Title and author are required' },
+        { error: 'Title, author, and boardId are required' },
         { status: 400 }
       );
     }
 
     const topic = await Topic.create({
+      boardId,
       title,
       description: description || '',
       author,
@@ -41,7 +52,8 @@ export async function POST(request: NextRequest) {
       status: 'to-discuss',
     });
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_CREATED, {
+    const channelName = `${CHANNELS.LEAN_COFFEE}-${boardId}`;
+    await pusherServer?.trigger(channelName, EVENTS.TOPIC_CREATED, {
       topic,
     });
 

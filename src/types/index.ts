@@ -1,15 +1,29 @@
 // API response types from MongoDB
+export interface Board {
+  _id: string;
+  slug: string;
+  name: string;
+  hasPassword: boolean;
+  createdBy: string;
+  admins: string[];
+  members: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface User {
   _id: string;
   name: string;
   email: string;
   votesRemaining: number;
   roles: string[];
+  boards: string[];
   createdAt: string;
 }
 
 export interface Topic {
   _id: string;
+  boardId: string;
   title: string;
   description?: string;
   author: string;
@@ -57,6 +71,16 @@ export interface CreateTopicRequest {
   title: string;
   description?: string;
   author: string;
+  boardId: string;
+}
+
+export interface CreateBoardRequest {
+  name: string;
+  password?: string;
+}
+
+export interface JoinBoardRequest {
+  password?: string;
 }
 
 export interface VoteCount {
