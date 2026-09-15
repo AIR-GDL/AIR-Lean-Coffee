@@ -3,9 +3,9 @@
   "version": "3.0.0",
   "private": true,
   "scripts": {
-    "dev": "bun --bun next dev --turbopack",
-    "build": "bun --bun next build --turbopack",
-    "start": "bun --bun next start",
+    "dev": "next dev --turbopack",
+    "build": "next build --turbopack",
+    "start": "next start",
     "lint": "bun --bun oxlint .",
     "migrate:boards": "bun run scripts/migrate-boards.ts",
     "rollback:boards": "bun run scripts/rollback-boards.ts"
