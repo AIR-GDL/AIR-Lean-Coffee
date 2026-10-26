@@ -65,6 +65,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser to see the r
 
 ```bash
 MONGODB_URI=mongodb://localhost:27017/lean-coffee
+MONGODB_DB_NAME=lean-coffee
 PUSHER_APP_ID=your_app_id
 PUSHER_KEY=your_key
 PUSHER_SECRET=your_secret
