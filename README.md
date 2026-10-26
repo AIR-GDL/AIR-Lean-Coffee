@@ -83,6 +83,14 @@ npm run build
 npm start
 ```
 
+## 🤖 Claude Code
+
+This repo includes project-level Claude Code configuration:
+
+- **`CLAUDE.md`**: project guidance for Claude Code (commands, architecture, conventions).
+- **`.mcp.json`**: MCP servers (shadcn, chrome-devtools, next-devtools, codegraph, context7). They run through `bunx`, except codegraph, which needs its binary installed globally. Claude Code asks for approval the first time it loads them.
+- **`.claude/skills/`**: project skills. Every skill name uses the `lc-` prefix (Lean Coffee), for example `lc-commits`, which enforces Conventional Commits in English without AI attribution trailers.
+
 ## 👥 Contributors
 
 - **[Carlos Diaz](https://github.com/cardiadev)** (@cardiadev) - Lead Developer & Architecture
