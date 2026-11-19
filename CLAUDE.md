@@ -18,6 +18,8 @@ bun run rollback:boards     # reverts the board migration (scripts/rollback-boar
 
 There is no test runner configured and no test files in the repo. Do not assume `bun test` or a `test` script exists; verify with `package.json` first.
 
+`bun run lint` currently reports known pre-existing errors: `set-state-in-effect`, `exhaustive-deps`, and unused variables in a few components. Compare lint output against that baseline and do not treat those existing errors as regressions from your change.
+
 Required environment variables live in `.env.local` (copy from `.env.local.example`):
 - `MONGODB_URI` and `MONGODB_DB_NAME`. `src/lib/mongodb.ts` throws at import time if either is missing. `MONGODB_DB_NAME` is not in `.env.local.example` yet.
 - `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` (server).
@@ -61,4 +63,62 @@ The `.windsurf/rules/` directory holds the team's coding standards, and they app
 - Commits follow Conventional Commits in English. Use the `lc-commits` skill in `.claude/skills/`.
 - Every project skill in `.claude/skills/` uses the `lc-` prefix (Lean Coffee), for example `lc-commits`. Never add AI co-author or attribution trailers to commits.
 
-Some docs are out of date. `docs/README-APP.md` still says Next.js 15, and the current version is 16.3.5. Trust `package.json` and the code over the docs.
+Some docs are out of date. `docs/README-APP.md` still says Next.js 15. The project is on Next.js 16. For the exact installed version, trust `package.json` and the code over the docs.
+
+## Working agreement
+
+The main session runs on Sonnet 5.5. It thinks, plans, and reviews. All execution is delegated to subagents running Haiku 5.5: file edits, shell commands, builds, lint and typecheck runs, and codebase searches. Use the project agents `lc-executor` (execution) and `lc-explorer` (read-only search), or the Agent tool with `model: haiku` for other delegated work. Launch independent subagents in parallel, in a single message with multiple tool calls.
+
+Opus, Fable and Mythos are not approved models under company policy. Do not suggest or switch to them. Requests for an exception go to Global IT Services.
+
+## CodeGraph first
+
+In this repo, always use CodeGraph before grep, find, or reading files when you locate or explain code. Use the MCP tool `codegraph_explore` with `projectPath` set to the repo root, or the shell command `codegraph explore "<symbols or question>"`. Before you change a symbol, run `codegraph callers <symbol>`, `codegraph callees <symbol>`, or `codegraph impact <symbol>` to see what depends on it. Fall back to Grep and Read only for non-code files (docs, config, Markdown) or when CodeGraph returns nothing.
+
+Setup on a fresh clone:
+
+```bash
+codegraph init -y    # once, in the repo root, after installing the codegraph binary (v1.6.x)
+codegraph sync       # after pulling or after large edits; the MCP server also keeps the index live
+```
+
+The `.codegraph/` index is local only. Never commit or share it. Its own `.gitignore` excludes it from git.
+
+The `lc-explorer` agent uses CodeGraph by default, and `lc-executor` runs `codegraph explore` before grep or broad reads.
+
+Environment safety: the index does not include `.env*` files. Never paste environment values into prompts, CodeGraph queries, or docs. If a CodeGraph result points at an env file, stop and report it.
+
+## OpenSpec
+
+Every non-trivial change starts with an OpenSpec change proposal in the `openspec/` directory. Use the OpenSpec skills and commands available in `.claude/` (for example `openspec-propose`, `openspec-apply-change`, `openspec-archive-change`, and the `opsx:*` commands). Trivial fixes such as typos and dependency bumps may skip the proposal.
+
+The OpenSpec CLI is installed globally. Use `openspec list` to see active changes and `openspec validate <change>` to check a proposal before implementing it.
+
+## Language
+
+All code, code comments, docs, specs, commit messages, and skill files are written in English. Chat with the user may be in Spanish.
+
+## Skills and MCPs
+
+Project skills live in `.claude/skills/`. All of them use the `lc-` prefix.
+
+| Skill | Purpose |
+| --- | --- |
+| `lc-commits` | Create Conventional Commits in English, with no AI attribution trailers. |
+| `lc-api-route` | Build or review App Router route handlers that follow the `connectDB`, Pusher, and `{ error }` response pattern. |
+| `lc-mongo-model` | Create or change Mongoose models with the `mongoose.models` guard and board scoping. |
+| `lc-realtime-pusher` | Add or change Pusher events and channels, keeping server and client constants in sync. |
+| `lc-ui-shadcn` | Build UI with shadcn/ui, Radix primitives, and Tailwind 4 under the component conventions. |
+| `lc-browser-verify` | Verify a change in the running app in a browser. |
+| `lc-deps-security` | Review and update dependencies with security checks. |
+| `lc-release` | Cut a release: match `package.json` and `src/lib/version.ts`, and add a `CHANGELOG.md` section. |
+
+The `.mcp.json` file configures these MCP servers:
+
+| Server | When to use it |
+| --- | --- |
+| `shadcn` | Look up and add shadcn/ui components from registries before hand-writing UI primitives. |
+| `chrome-devtools` | Inspect the running app in Chrome: console, network, DOM, screenshots, and performance traces. |
+| `next-devtools` | Inspect the Next.js dev server and its errors, and check Next 16 behavior. |
+| `codegraph` | Locate and trace code through the symbol graph. This repo is indexed in `.codegraph/`, and it is the first tool to use for code questions. |
+| `context7` | Fetch current library docs for Next.js, Mongoose, Pusher, Tailwind, and other dependencies. Prefer it over memory for API syntax. |
