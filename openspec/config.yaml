@@ -1,0 +1,46 @@
+schema: spec-driven
+
+context: |
+  Project: Lean Coffee, a real-time retrospective and topic voting app for teams.
+
+  Stack:
+  - Next.js 16 App Router, React 19, TypeScript (strict)
+  - Tailwind 4 with shadcn/ui (Radix primitives), @dnd-kit for drag and drop, D3 for reports
+  - MongoDB via Mongoose (connectDB() in src/lib/mongodb.ts)
+  - Pusher for real-time updates
+  - Bun is the package manager and runtime. Do not use npm for installs.
+
+  Multi-board model:
+  - Almost all data is scoped by boardId. Every new query, route, or model must filter by boardId.
+  - Boards are addressed by a nanoid slug in the URL. Passwords are bcrypt-hashed and never returned by the API.
+
+  Identity:
+  - There is no server session. The signed-in user lives in sessionStorage and is sent as the X-User-Info header and in body fields (email, requestedByEmail).
+  - Treat every identity field received by the server as untrusted. Validate authorization (for example board admin rights) against the database.
+
+  Conventions:
+  - Components use PascalCase.tsx. Utility modules use camelCase.ts. Hooks are named useX.
+  - Event handlers are named handleX. Booleans start with is, has, or should.
+  - Prefer early returns over nested conditionals. Keep TypeScript strict.
+  - Validate API input at the route boundary. Route handlers return { error } with a status code on failure.
+  - In Next.js 16, params is a Promise. Always await params.
+  - Event names and channel constants are duplicated in src/lib/pusher-server.ts and src/lib/pusher-client.ts. Keep them in sync.
+
+  Code search:
+  - Agents must use CodeGraph first to locate code (codegraph_explore, or codegraph explore), and fall back to grep or Read only for non-code files.
+
+  Language and commits:
+  - All code, comments, specs, tasks, and commit messages are written in English.
+  - Commits follow Conventional Commits. Do not add AI co-author or attribution trailers.
+
+  Verification (no test runner is configured in this repo; do not assume bun test exists):
+  - bun run lint (oxlint)
+  - bunx tsc --noEmit
+  - bun run build
+  - Browser checks through the chrome-devtools MCP for UI changes
+
+  Versioning:
+  - The version in package.json must match APP_VERSION in src/lib/version.ts.
+  - CHANGELOG.md gets one section per released version. Any release change must update all three.
+
+  Do not commit or log secrets. Never read .env.local.
