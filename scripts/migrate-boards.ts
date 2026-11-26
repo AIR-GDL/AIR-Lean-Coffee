@@ -11,15 +11,22 @@
  * 5. Updates all users with the board reference
  *
  * Usage:
- *   bun run scripts/migrate-boards.ts
+ *   APP_ENV=develop MONGODB_DB_NAME=lean-coffee-develop \
+ *     bun run scripts/migrate-boards.ts --confirm=lean-coffee-develop
  *
- * Requires MONGODB_URI and MONGODB_DB_NAME in .env.local
+ * Requires APP_ENV (develop, staging, or production), MONGODB_URI and MONGODB_DB_NAME.
+ * APP_ENV must match MONGODB_DB_NAME (see src/lib/environment.ts). Inline variables
+ * take precedence over .env.local.
+ *
+ * --confirm=<dbName> is required and must equal MONGODB_DB_NAME. When APP_ENV is
+ * production, the flag must be --confirm=lean-coffee.
  */
 
 import { MongoClient, ObjectId, type Db, type Collection, type Document } from 'mongodb';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { validateEnvironmentConfig } from '../src/lib/environment';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -60,6 +67,27 @@ if (!MONGODB_DB_NAME) {
   console.error('ERROR: MONGODB_DB_NAME is not defined in .env.local');
   process.exit(1);
 }
+
+// ── Environment guard and --confirm flag ───────────────────
+function runEnvironmentGuard(databaseName: string): void {
+  try {
+    validateEnvironmentConfig(process.env.APP_ENV, databaseName);
+  } catch (error) {
+    console.error(`ERROR: ${(error as Error).message}`);
+    process.exit(1);
+  }
+
+  const confirmPrefix = '--confirm=';
+  const confirmArg = process.argv.slice(2).find((arg) => arg.startsWith(confirmPrefix));
+  const confirmValue = confirmArg?.slice(confirmPrefix.length);
+
+  if (confirmValue !== databaseName) {
+    console.error(`ERROR: This script writes to "${databaseName}". Re-run with --confirm=${databaseName}.`);
+    process.exit(1);
+  }
+}
+
+runEnvironmentGuard(MONGODB_DB_NAME);
 
 // ── Config ─────────────────────────────────────────────────
 const ADMIN_EMAILS = [

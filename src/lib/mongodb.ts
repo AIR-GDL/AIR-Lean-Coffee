@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { validateEnvironmentConfig } from './environment';
 
 const MONGODB_URI = process.env.MONGODB_URI;
 const MONGODB_DB_NAME = process.env.MONGODB_DB_NAME;
@@ -10,6 +11,8 @@ if (!MONGODB_URI) {
 if (!MONGODB_DB_NAME) {
   throw new Error('Please define the MONGODB_DB_NAME environment variable inside .env.local');
 }
+
+validateEnvironmentConfig(process.env.APP_ENV, MONGODB_DB_NAME);
 
 interface MongooseCache {
   conn: typeof mongoose | null;
