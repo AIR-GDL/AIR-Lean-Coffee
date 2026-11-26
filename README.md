@@ -65,13 +65,16 @@ Copy `.env.local.example` to `.env.local` and set the following variables. Varia
 | Variable | Scope | Required | Description |
 | --- | --- | --- | --- |
 | `MONGODB_URI` | Server | Yes | MongoDB connection string. The application cannot start without it. |
-| `MONGODB_DB_NAME` | Server | Yes | Name of the MongoDB database the application uses. The application cannot start without it. |
+| `APP_ENV` | Server | Yes | Runtime environment: `develop`, `staging`, or `production` (case-sensitive). The application and the migration and rollback scripts refuse to start without it. This is a breaking change for existing `.env.local` files and for every Vercel environment. |
+| `MONGODB_DB_NAME` | Server | Yes | Name of the MongoDB database the application uses. It must match `APP_ENV`: `develop` uses `lean-coffee-develop`, `staging` uses `lean-coffee-staging`, and `production` uses `lean-coffee`. `air-lean-coffee` is the legacy database and is never accepted. |
 | `PUSHER_APP_ID` | Server | Optional | Pusher App ID used to publish real-time events. Without it, real-time updates stop and the server logs a warning. |
 | `PUSHER_KEY` | Server | Optional | Pusher app key for server-side publishing. |
 | `PUSHER_SECRET` | Server | Optional | Pusher app secret for server-side publishing and channel authorization. Keep it private. |
 | `PUSHER_CLUSTER` | Server | Optional | Pusher cluster for server-side publishing, for example `eu` or `us2`. |
 | `NEXT_PUBLIC_PUSHER_KEY` | Client | Optional | Pusher app key used by the browser to subscribe to channels. |
 | `NEXT_PUBLIC_PUSHER_CLUSTER` | Client | Optional | Pusher cluster used by the browser to subscribe to channels. |
+
+The environments, their databases, the Pusher apps, the Vercel scopes, and the copy and rollback steps are described in [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md).
 
 ## Scripts
 
@@ -81,8 +84,8 @@ Copy `.env.local.example` to `.env.local` and set the following variables. Varia
 | `bun run build` | Creates a production build with Turbopack. |
 | `bun run start` | Serves the production build. Run `bun run build` first. |
 | `bun run lint` | Runs oxlint across the repository. |
-| `bun run migrate:boards` | One-time migration of existing data to the multi-board model (`scripts/migrate-boards.ts`). |
-| `bun run rollback:boards` | Reverts the board migration (`scripts/rollback-boards.ts`). See [`docs/BOARD-MIGRATION.md`](./docs/BOARD-MIGRATION.md) before running either migration. |
+| `bun run migrate:boards` | One-time migration of existing data to the multi-board model (`scripts/migrate-boards.ts`). Requires `APP_ENV` and `--confirm=<dbName>`. See [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md). |
+| `bun run rollback:boards` | Reverts the board migration (`scripts/rollback-boards.ts`). Requires `APP_ENV` and `--confirm=<dbName>`. See [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md) and [`docs/BOARD-MIGRATION.md`](./docs/BOARD-MIGRATION.md) before running either migration. |
 
 ## Project Structure
 
@@ -184,6 +187,7 @@ The `.codegraph/` directory holds a local index. It is git-ignored by its own `.
 | --- | --- |
 | [`CHANGELOG.md`](./CHANGELOG.md) | Release history, one section per version |
 | [`docs/README.md`](./docs/README.md) | Index of all project documentation |
+| [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md) | Environments (`APP_ENV`), databases, Pusher apps, Vercel scopes, copy and rollback runbook |
 | [`docs/README-APP.md`](./docs/README-APP.md) | Detailed application documentation. Some version details may be out of date, so `package.json` is authoritative. |
 | [`docs/TESTING-GUIDE.md`](./docs/TESTING-GUIDE.md) | Testing guide |
 | [`docs/LOADER_USAGE.md`](./docs/LOADER_USAGE.md) | Loading system guide |
@@ -207,7 +211,7 @@ Before deploying:
 
 1. Set the environment variables from the table above in your hosting platform. Set the `NEXT_PUBLIC_` variables before the build, because Next.js embeds them at build time.
 2. Allow the hosting platform to reach your MongoDB instance. For MongoDB Atlas, add the platform's outbound addresses to the network access list.
-3. If the target database predates the multi-board model, run `bun run migrate:boards` once. See [`docs/BOARD-MIGRATION.md`](./docs/BOARD-MIGRATION.md) first.
+3. If the target database predates the multi-board model, run the migration once with `APP_ENV`, a matching `MONGODB_DB_NAME`, and `--confirm=<dbName>`. See [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md) and [`docs/BOARD-MIGRATION.md`](./docs/BOARD-MIGRATION.md) first.
 4. Check [`docs/VERCEL-DEPLOYMENT-FIXES.md`](./docs/VERCEL-DEPLOYMENT-FIXES.md) if the build or runtime fails on Vercel.
 
 ## License and Ownership

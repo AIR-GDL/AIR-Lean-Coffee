@@ -1,0 +1,266 @@
+# Environments and Databases
+
+This runbook covers the three runtime environments of Lean Coffee, the database each one uses, how the staging and develop databases are built, how Pusher and Vercel are configured for each environment, and how to verify and roll back. The design and requirements live in `openspec/changes/multi-environment-databases/`.
+
+Production data is never copied into and never migrated by this runbook. The `lean-coffee` database is only read by the develop copy.
+
+## Environment model
+
+Every runtime sets `APP_ENV`, and `MONGODB_DB_NAME` must be the database that `APP_ENV` maps to. The mapping lives in `src/lib/environment.ts`.
+
+| `APP_ENV` | `MONGODB_DB_NAME` | Used by | Pusher app | Data |
+| --- | --- | --- | --- | --- |
+| `develop` | `lean-coffee-develop` | Local `.env.local` | develop | Copy of `lean-coffee` |
+| `staging` | `lean-coffee-staging` | Vercel Preview | staging | Copy of `air-lean-coffee`, migrated to the v3 schema |
+| `production` | `lean-coffee` | Vercel Production | production (existing app) | Live data |
+
+Rules that apply to every environment:
+
+1. `APP_ENV` is required. The app and the migration and rollback scripts refuse to start without it, and refuse when it does not match `MONGODB_DB_NAME`. Existing `.env.local` files and every Vercel environment must set it before the build that contains the guard is deployed.
+2. `APP_ENV` values are case-sensitive: `develop`, `staging`, `production`. `Production`, `prod`, and `dev` are rejected.
+3. `air-lean-coffee` is the legacy database. It is a read-only copy source and is never an application target. Setting `MONGODB_DB_NAME=air-lean-coffee` fails for every `APP_ENV`.
+4. Variables exported in the shell or passed inline take precedence over `.env.local`. The guard checks the effective values.
+
+## Environment variable matrix
+
+| Variable | Local `.env.local` | Vercel Preview | Vercel Production |
+| --- | --- | --- | --- |
+| `APP_ENV` | `develop` | `staging` | `production` |
+| `MONGODB_URI` | Connection string for the develop user | Connection string for the staging user | Connection string for the production user |
+| `MONGODB_DB_NAME` | `lean-coffee-develop` | `lean-coffee-staging` | `lean-coffee` (set explicitly, never left unset) |
+| `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` | Develop Pusher app | Staging Pusher app | Production Pusher app |
+| `NEXT_PUBLIC_PUSHER_KEY`, `NEXT_PUBLIC_PUSHER_CLUSTER` | Develop Pusher app | Staging Pusher app | Production Pusher app |
+
+The six Pusher variables change together for each environment. Store the values in the operator's secret manager, not in the repository. Only the Production and Preview scopes are configured in Vercel for this change. Local runs read `.env.local`.
+
+The Vercel scope rules are:
+
+1. Production sets `APP_ENV=production` and `MONGODB_DB_NAME=lean-coffee`, pinned explicitly, with the production Pusher app.
+2. Preview sets `APP_ENV=staging` and `MONGODB_DB_NAME=lean-coffee-staging`, with the staging Pusher app. Every Preview deployment, including every pull request, shares the staging database.
+3. `NEXT_PUBLIC_` values are inlined at build time. Redeploy after changing them.
+
+Use one database user per environment in `MONGODB_URI`, with `readWrite` on its own database only. The runtime users never receive access to `air-lean-coffee` or to another environment's database.
+
+## Prerequisites
+
+1. Install the MongoDB tools on the operator machine:
+
+   ```bash
+   brew tap mongodb/brew
+   brew trust --formula mongodb/brew/mongodb-database-tools
+   brew install mongodb-database-tools
+   mongodump --version
+   mongorestore --version
+   mongorestore --help | grep -E "config|nsFrom|nsTo"
+   ```
+
+   The `mongodb-database-tools` formula is not in Homebrew core. Recent Homebrew versions also refuse formulas from an untrusted tap, so trust only this formula (not the whole tap) after tapping. If you prefer not to use Homebrew, download the tools from the MongoDB Database Tools download page.
+
+   The help output of `mongorestore` must list `--config`, `--nsFrom`, and `--nsTo`. The copy script refuses to run otherwise, and it does not fall back to `--uri`.
+
+2. Confirm that `bun` is on the PATH. The copy script uses it for counts.
+3. Create the three Pusher Channels apps and the Atlas users described in the sections below.
+
+## Copy script reference
+
+The copy script takes a source, a target, and an optional `--dry-run` flag:
+
+```bash
+bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]
+```
+
+| Item | Behavior |
+| --- | --- |
+| Sources | `lean-coffee`, `air-lean-coffee` (read only) |
+| Targets | `lean-coffee-develop`, `lean-coffee-staging` only |
+| Connection string | Read from `MONGODB_URI` in the environment. The script does not read `.env.local` and never accepts a connection string as an argument. |
+| `--dry-run` | Prints the plan and source counts. Still checks that the target is empty, and writes nothing. |
+| Non-empty target | Refused with exit code 1. Nothing is restored. |
+| Exit codes | 0 success, 1 refused or failed, 2 usage error |
+
+Load `MONGODB_URI` into the shell from your secret manager before you run the script. Do not type the connection string into a command, and do not save it in a file inside the repository.
+
+If a dump or restore fails, or the run is interrupted, the script keeps the dump directory and prints its path. The dump holds real user names and emails. Delete the printed directory by hand when it is no longer needed (see Cleanup). The credential file is removed on every exit path.
+
+## Build order
+
+The two builds are independent. Build staging first if the Preview deployment needs it.
+
+### Staging build (from the legacy database)
+
+Staging is a copy of `air-lean-coffee` that is migrated to the v3 schema. The legacy database is only read, and the migration runs against the copy only.
+
+1. Create a temporary copy user in Atlas with `read` on `air-lean-coffee` and `readWrite` on `lean-coffee-staging`. Record the document count per collection in `air-lean-coffee` before the copy.
+2. Load that user's connection string into `MONGODB_URI` in the shell.
+3. Dry run:
+
+   ```bash
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --dry-run
+   ```
+
+   Expected: the plan and source counts are printed, exit code 0, and the target is still empty.
+
+4. Real copy:
+
+   ```bash
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging
+   ```
+
+   Expected: `Copy complete: air-lean-coffee -> lean-coffee-staging. Per-collection counts match.`, exit code 0.
+
+5. Compare the `air-lean-coffee` counts with the counts recorded in step 1. They must be unchanged.
+6. Load the staging runtime user's connection string into `MONGODB_URI`. That user has `readWrite` on `lean-coffee-staging` only. Then run the migration:
+
+   ```bash
+   APP_ENV=staging MONGODB_DB_NAME=lean-coffee-staging bun run scripts/migrate-boards.ts --confirm=lean-coffee-staging
+   ```
+
+   Expected: the first run creates the default board.
+
+7. Run the same migration command again. Expected: the script reports that the default board already exists and writes nothing.
+8. Confirm again that the `air-lean-coffee` counts are unchanged.
+9. Delete the temporary copy user (see Atlas users).
+
+Before the migration runs, review the hardcoded admin email list at the top of `scripts/migrate-boards.ts`. The migration adds those users as admins and members of the migrated default board. This is a known, pre-existing item, so confirm the list is correct for staging before you run step 6.
+
+### Develop build (from production)
+
+Develop is a full copy of `lean-coffee`. It already has the v3 schema, so no migration is needed.
+
+1. Create a temporary copy user in Atlas with `read` on `lean-coffee` and `readWrite` on `lean-coffee-develop`. Record the document count per collection in `lean-coffee` before the copy.
+2. Load that user's connection string into `MONGODB_URI` in the shell.
+3. Dry run:
+
+   ```bash
+   bash scripts/copy-database.sh lean-coffee lean-coffee-develop --dry-run
+   ```
+
+4. Real copy:
+
+   ```bash
+   bash scripts/copy-database.sh lean-coffee lean-coffee-develop
+   ```
+
+   Expected: `Copy complete: lean-coffee -> lean-coffee-develop. Per-collection counts match.`, exit code 0.
+
+5. Compare the `lean-coffee` counts with the counts recorded in step 1. They must be unchanged.
+6. Delete the temporary copy user.
+
+The develop copy contains real user names and emails. Limit who can open the develop database, and do not share the develop connection string with anyone outside the team.
+
+## Atlas users
+
+| User | Database roles | Used by | Lifetime |
+| --- | --- | --- | --- |
+| Production runtime | `readWrite` on `lean-coffee` | Vercel Production | Permanent |
+| Develop runtime | `readWrite` on `lean-coffee-develop` | `.env.local` | Permanent |
+| Staging runtime | `readWrite` on `lean-coffee-staging` | Vercel Preview, staging migration | Permanent |
+| Copy user (per run) | `read` on the source, `readWrite` on the target | `copy-database.sh` | Delete after the run |
+
+Each user's roles list one database. Atlas cannot rename a database, which is why the copy script uses namespace rename on restore.
+
+## Pusher setup
+
+Create three Pusher Channels apps: develop, staging, and production. Reuse the existing app for production. Each app provides its own six variables.
+
+The apps are separate because copied boards keep their ObjectIds. A channel named `lean-coffee-<boardId>` would then be identical in develop and production, and a develop event could reach production clients. Separate apps keep the channels apart without any code change.
+
+After the apps exist, check the Pusher dashboard. It must list three apps, and the six variables for each must be stored in the secret manager.
+
+## Vercel setup
+
+1. Set the Production scope variables and the Preview scope variables from the matrix above, including `APP_ENV` and the pinned `MONGODB_DB_NAME=lean-coffee` for Production.
+2. Set these variables before you deploy the build that contains the guard. A build without `APP_ENV` fails at startup.
+3. Deploy. Redeploy after any `NEXT_PUBLIC_` Pusher value changes, because they are inlined at build time.
+4. Check that the Preview and Production deployments start. Check the Vercel UI for the expected values in each scope, and confirm the Pusher values differ between Preview and Production.
+
+## Local setup
+
+Set these values in `.env.local`, using the develop user's connection string and the develop Pusher app:
+
+```bash
+APP_ENV=develop
+MONGODB_DB_NAME=lean-coffee-develop
+```
+
+Change `.env.local` only after the develop copy passes. Until then, the local app refuses to start with a guard error, which is expected. Then start the dev server:
+
+```bash
+bun run dev
+```
+
+The dev server must start without a guard error, and the board list must load from the develop database. Stop the dev server when the check is done.
+
+## Rollback
+
+Rollback is done by dropping a copy database. It is safe because neither copy is a source of truth.
+
+1. Confirm the database name before you drop anything. It must be exactly `lean-coffee-develop` or `lean-coffee-staging`.
+2. Drop that database with the Atlas UI (open the database's actions menu in Data Explorer and choose Drop Database), or with mongosh connected with the copy or runtime user, using `use <name>` and then `db.dropDatabase()`.
+3. Never drop `lean-coffee` or `air-lean-coffee`. Never run a drop while the selected database is one of those two.
+4. To redo a copy, run the copy script again. It succeeds only when the target is empty, which the drop makes true.
+
+To undo only the board migration on a copy, run the rollback script against the same copy. It requires the same flag and the same environment, and it keeps its `y/N` prompt:
+
+```bash
+APP_ENV=staging MONGODB_DB_NAME=lean-coffee-staging bun run scripts/rollback-boards.ts --confirm=lean-coffee-staging
+```
+
+The rollback script works only on the database named by `MONGODB_DB_NAME`. Run it only against a copy.
+
+To roll back the code, revert the release commit. Remove `APP_ENV` from Vercel only if the reverted code no longer reads it.
+
+## Cleanup of dump directories
+
+The copy script deletes its dump directory after a successful copy. After a failed or interrupted copy, it keeps the directory and prints a line that starts with `Dump kept at`. Delete the directory it printed, and only that directory, once you no longer need it:
+
+```bash
+rm -rf "<path printed by the script>"
+```
+
+The credential file lives in a separate private directory, and the script removes it on every exit path, so the dump directory is the only artifact to clean up.
+
+## Two-tab verification checklist
+
+Use this checklist after each deployment or copy. It uses the `lc-browser-verify` skill, which covers the browser tools and the two-user method. Use test accounts with test email addresses that belong to nobody real, even though the develop and staging data contains real users.
+
+1. Open the same board in tab A and tab B of one environment (local develop, or the Preview URL for staging). Sign in as different test users in each tab.
+2. In tab A, create a topic with a unique test title, for example `verify-<environment>-<date>`.
+3. In tab B, without reloading, take a snapshot and confirm the topic appears.
+4. Run `list_console_messages` in both tabs and check for Pusher errors.
+5. Open the other environment's board in a third tab and keep it open. Create a topic in the first environment. The topic must not appear in the other environment's tab.
+6. In the Pusher dashboard, open the Debug Console for the environment's app. The test event must appear there, and it must not appear in the other environment's app.
+7. Close the test pages with `close_page`. Stop the dev server if you started it.
+
+If tab B does not update, check the channel names before you debug the UI. The code uses more than one channel naming pattern (see `CLAUDE.md`, Real-time section).
+
+## Troubleshooting guard errors
+
+The app and the scripts print the error and exit with a non-zero status. The app throws at import time. The guard messages never include the connection string.
+
+| Message starts with | Cause | Fix |
+| --- | --- | --- |
+| `APP_ENV is not set.` | `APP_ENV` is missing or empty | Add `APP_ENV` to `.env.local`, or to the Vercel scope, then redeploy |
+| `APP_ENV has an unknown value.` | Value is not `develop`, `staging`, or `production` | Correct the value. It is case-sensitive. |
+| `MONGODB_DB_NAME is not set.` | `MONGODB_DB_NAME` is missing or empty | Set it to the database for `APP_ENV` |
+| `MONGODB_DB_NAME must not be air-lean-coffee.` | The legacy database is configured | Set `MONGODB_DB_NAME` to the database for `APP_ENV` |
+| `MONGODB_DB_NAME does not match APP_ENV=...` | The two values disagree | Set `MONGODB_DB_NAME` to the expected name in the message |
+| `ERROR: This script writes to "<db>". Re-run with --confirm=<db>.` | The `--confirm` flag is missing or does not match | Add `--confirm=<db>` with the database named in the message |
+| `Could not load .env.local` | Scripts read `.env.local` from the repository root and exit when it is missing | Create `.env.local` from `.env.local.example`. Inline variables still override its values. |
+
+If the guard reports a value that you did not set in `.env.local`, check the shell for an exported `APP_ENV` or `MONGODB_DB_NAME` from an earlier session. Run `unset APP_ENV MONGODB_DB_NAME` and try again, or open a new shell.
+
+Copy script refusals print `refused:` on stderr and exit with code 1. Usage errors exit with code 2.
+
+| Refusal | Cause |
+| --- | --- |
+| `refused: 'lean-coffee' is a protected database...` or `refused: 'air-lean-coffee' is a protected database...` | The target is a protected database |
+| `refused: target must be lean-coffee-develop or lean-coffee-staging, got '...'` | The target is not an allowed copy target |
+| `refused: source must be lean-coffee or air-lean-coffee, got '...'` | The source is not an allowed source |
+| `refused: source and target are the same database.` | Source equals target |
+| `refused: MONGODB_URI is not set in the environment.` | Export `MONGODB_URI` in the shell from the secret manager |
+| `refused: '<tool>' was not found on PATH...` | Install with `brew tap mongodb/brew && brew trust --formula mongodb/brew/mongodb-database-tools && brew install mongodb-database-tools`, or install `bun` |
+| `refused: mongodump does not accept --config...` or `refused: mongorestore does not accept --config...` | The installed tools are too old. Upgrade `mongodb-database-tools`. |
+| `refused: target '...' already contains documents...` | The target is not empty. Nothing was changed. Drop the copy database first if it must be rebuilt. |
+| `error: ... failed with exit code ...` | A dump or restore failed. The redacted tool output follows, and the dump directory is kept. |
+| `error: per-collection counts differ...` | The restored counts do not match the source. The dump directory is kept. Do not use the target until the cause is found. |

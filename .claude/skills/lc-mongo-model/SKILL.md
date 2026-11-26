@@ -84,7 +84,7 @@ const nextConfig: NextConfig = {
 ```
 
 Keep `mongoose` there. Commit `69c6bdf` fixed a Turbopack external module resolution failure under the Bun runtime; check its diff before changing this setting.
-- `connectDB()` throws at import if `MONGODB_URI` or `MONGODB_DB_NAME` is missing. Never read or print `.env.local`.
+- `connectDB()` throws at import if `MONGODB_URI` or `MONGODB_DB_NAME` is missing, or if the `APP_ENV` guard fails. `APP_ENV` is required and must match `MONGODB_DB_NAME` (`develop` to `lean-coffee-develop`, `staging` to `lean-coffee-staging`, `production` to `lean-coffee`). The mapping lives in `src/lib/environment.ts`. Never read or print `.env.local`.
 
 ## Schema changes and existing data
 
@@ -101,15 +101,29 @@ Two scripts exist and show the pattern:
 
 A new migration script should:
 
-1. Load `MONGODB_URI` and `MONGODB_DB_NAME` the same way the existing scripts do, and exit if either is missing.
-2. Be idempotent. Check first, then write only documents that need it, using `{ field: { $exists: false } }` filters.
-3. Print counts before and after, and a verification step, as `migrate-boards.ts` does.
-4. Ask for confirmation before any destructive step, as `rollback-boards.ts` does with `readline`.
-5. Ship with a rollback script when the change is not trivially reversible, and avoid hardcoded emails. `migrate-boards.ts` has no confirmation prompt, so add one to any new script that writes.
+1. Load `MONGODB_URI` and `MONGODB_DB_NAME` the same way the existing scripts do, exit if either is missing, and call `validateEnvironmentConfig(process.env.APP_ENV, MONGODB_DB_NAME)` from `src/lib/environment.ts` before any MongoDB client is created. Do not redeclare the mapping.
+2. Require `--confirm=<dbName>` equal to `MONGODB_DB_NAME` before any write, as `migrate-boards.ts` and `rollback-boards.ts` do.
+3. Be idempotent. Check first, then write only documents that need it, using `{ field: { $exists: false } }` filters.
+4. Print counts before and after, and a verification step, as `migrate-boards.ts` does.
+5. Ask for confirmation before any destructive step, as `rollback-boards.ts` does with `readline`.
+6. Ship with a rollback script when the change is not trivially reversible, and avoid hardcoded emails. `migrate-boards.ts` still has a hardcoded admin list, which is a known item.
 
 ## Running against a real database
 
-Do not run `bun run migrate:boards`, `bun run rollback:boards`, or any script that writes to MongoDB without the user's explicit confirmation in the current conversation. Before running, state the target database name from `MONGODB_DB_NAME` and the expected changes, and wait for a yes. Prefer dry-run output (counts only) first. If the user has no local database, say so and do not point a script at production.
+Scripts that write to MongoDB have three guards:
+
+1. The `APP_ENV` guard. `APP_ENV` must be `develop`, `staging`, or `production`, and `MONGODB_DB_NAME` must be the database that value maps to. `validateEnvironmentConfig` in `src/lib/environment.ts` refuses a missing or unknown `APP_ENV`, a mismatch, and `air-lean-coffee` as a target, before any connection. The migration and rollback scripts run it first.
+2. The `--confirm=<dbName>` flag. `scripts/migrate-boards.ts` and `scripts/rollback-boards.ts` refuse to write unless the flag equals `MONGODB_DB_NAME`. For `APP_ENV=production` the flag must be `--confirm=lean-coffee`. The rollback script also keeps its `y/N` prompt.
+3. The copy script. `bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]` copies only `lean-coffee` or `air-lean-coffee` into `lean-coffee-develop` or `lean-coffee-staging`, and refuses a non-empty target. It reads `MONGODB_URI` from the environment, never from an argument.
+
+Rules for this skill:
+
+- Do not run `bun run migrate:boards`, `bun run rollback:boards`, the copy script, or any other command that writes to MongoDB unless the user has confirmed, in the current conversation, the exact command and the target database name. Before asking, state the target from `APP_ENV` and `MONGODB_DB_NAME`, the expected changes, and the dry-run result if there is one. Then wait for a yes.
+- The user runs database copies themselves, with their own `MONGODB_URI` exported in their shell. Do not ask for, print, or handle connection strings or credentials.
+- Migrations are never pointed at `air-lean-coffee`. Staging is built by copying `air-lean-coffee` to `lean-coffee-staging` and then migrating `lean-coffee-staging` with `APP_ENV=staging`, `MONGODB_DB_NAME=lean-coffee-staging`, and `--confirm=lean-coffee-staging`.
+- Production (`lean-coffee`) is changed only by an explicit user-run migration with `--confirm=lean-coffee`. Never target it to test a change.
+- Prefer dry-run output (counts only) first. If the user has no local database, say so and do not point a script at production.
+- The command sequence, Vercel scopes, and rollback steps are in `docs/ENVIRONMENTS.md`.
 
 ## Checklist
 

@@ -1,5 +1,7 @@
 # Board System Migration Guide
 
+> **Note:** Since the `multi-environment-databases` change, `scripts/migrate-boards.ts` and `scripts/rollback-boards.ts` require `APP_ENV` to be set, and a `--confirm=<dbName>` flag that matches the target database, before they connect. The commands and examples below predate that change and are kept as historical reference. For current commands, see [`ENVIRONMENTS.md`](./ENVIRONMENTS.md).
+
 This document describes the migration from a single global board to a multi-board system with nanoId-based URLs, password protection, board-level admin management, and user-board relationships.
 
 ## New Environment Variables

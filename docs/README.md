@@ -25,6 +25,7 @@ This folder contains project documentation organized by categories.
 
 ### 🚀 Deployment
 - **[`VERCEL-DEPLOYMENT-FIXES.md`](./VERCEL-DEPLOYMENT-FIXES.md)** - Vercel deployment fixes and solutions
+- **[`ENVIRONMENTS.md`](./ENVIRONMENTS.md)** - Environments, databases, Pusher and Vercel setup, and copy and rollback runbook
 
 ## 📚 Navigation
 

@@ -12,8 +12,9 @@ bun run dev                 # Next.js dev server with Turbopack (http://localhos
 bun run build               # production build (Turbopack)
 bun run start               # serve the production build
 bun run lint                # oxlint over the repo (ESLint was removed)
-bun run migrate:boards      # one-off data migration to the multi-board model (scripts/migrate-boards.ts)
-bun run rollback:boards     # reverts the board migration (scripts/rollback-boards.ts)
+bun run migrate:boards      # one-off data migration to the multi-board model (needs APP_ENV and --confirm, see Environment)
+bun run rollback:boards     # reverts the board migration (needs APP_ENV and --confirm, see Environment)
+bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]   # copy into a develop or staging database
 ```
 
 There is no test runner configured and no test files in the repo. Do not assume `bun test` or a `test` script exists; verify with `package.json` first.
@@ -21,9 +22,19 @@ There is no test runner configured and no test files in the repo. Do not assume 
 `bun run lint` currently reports known pre-existing errors: `set-state-in-effect`, `exhaustive-deps`, and unused variables in a few components. Compare lint output against that baseline and do not treat those existing errors as regressions from your change.
 
 Required environment variables live in `.env.local` (copy from `.env.local.example`):
-- `MONGODB_URI` and `MONGODB_DB_NAME`. `src/lib/mongodb.ts` throws at import time if either is missing. `MONGODB_DB_NAME` is not in `.env.local.example` yet.
+- `APP_ENV` (required). One of `develop`, `staging`, `production`, case-sensitive. The app and the migration and rollback scripts refuse to start without it or when it does not match `MONGODB_DB_NAME`. This is a breaking change: existing `.env.local` files and every Vercel environment must set it.
+- `MONGODB_URI` and `MONGODB_DB_NAME`. `src/lib/mongodb.ts` throws at import time if either is missing or if the guard fails. `MONGODB_DB_NAME` must match `APP_ENV`:
+  - `develop` uses `lean-coffee-develop`.
+  - `staging` uses `lean-coffee-staging`.
+  - `production` uses `lean-coffee`.
+  - `air-lean-coffee` is the legacy database. It is a read-only copy source and is never an application target.
+- The mapping lives in `src/lib/environment.ts`, which the app and the scripts import. Do not redeclare it in a script.
 - `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` (server).
-- `NEXT_PUBLIC_PUSHER_KEY`, `NEXT_PUBLIC_PUSHER_CLUSTER` (client).
+- `NEXT_PUBLIC_PUSHER_KEY`, `NEXT_PUBLIC_PUSHER_CLUSTER` (client). These are inlined at build time, so redeploy after changing them.
+
+Vercel scope rule: Production sets `APP_ENV=production` and `MONGODB_DB_NAME=lean-coffee` (pinned explicitly) with the production Pusher app. Preview sets `APP_ENV=staging` and `MONGODB_DB_NAME=lean-coffee-staging` with the staging Pusher app, and all Preview deployments share the staging database. Local `.env.local` uses `develop` and `lean-coffee-develop` with the develop Pusher app. Each environment has its own Pusher Channels app.
+
+Database copies and scripts: `bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]` copies `lean-coffee` or `air-lean-coffee` into `lean-coffee-develop` or `lean-coffee-staging` only. It needs `MONGODB_URI` exported in the shell and `mongodb-database-tools` installed. The migration and rollback scripts require `--confirm=<dbName>` equal to `MONGODB_DB_NAME` (for production, `--confirm=lean-coffee`) before any write. Do not run a copy, migration, or rollback against a real database unless the user has confirmed the target. The runbook is `docs/ENVIRONMENTS.md`.
 
 Missing Pusher variables do not crash the app. Server code logs a warning and falls back to `null`, and real-time updates stop.
 
@@ -106,7 +117,7 @@ Project skills live in `.claude/skills/`. All of them use the `lc-` prefix.
 | --- | --- |
 | `lc-commits` | Create Conventional Commits in English, with no AI attribution trailers. |
 | `lc-api-route` | Build or review App Router route handlers that follow the `connectDB`, Pusher, and `{ error }` response pattern. |
-| `lc-mongo-model` | Create or change Mongoose models with the `mongoose.models` guard and board scoping. |
+| `lc-mongo-model` | Create or change Mongoose models with the `mongoose.models` guard and board scoping. Covers migrations, which need the `APP_ENV` guard and `--confirm`, and are never run against a real database without user confirmation. |
 | `lc-realtime-pusher` | Add or change Pusher events and channels, keeping server and client constants in sync. |
 | `lc-ui-shadcn` | Build UI with shadcn/ui, Radix primitives, and Tailwind 4 under the component conventions. |
 | `lc-browser-verify` | Verify a change in the running app in a browser. |
