@@ -77,7 +77,7 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
   };
 
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10 bg-muted" style={{ backgroundImage: 'linear-gradient(120deg, rgba(253, 251, 251, 0.7) 0%, rgba(235, 237, 238, 0.7) 100%)'}}>
+    <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10 bg-linear-to-br from-primary-blue-light via-background to-background">
       <div className="flex w-full max-w-2xl flex-col gap-6">
         <div className="flex justify-center">
           <Image

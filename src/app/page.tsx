@@ -46,7 +46,7 @@ export default function Home() {
 
   if (!user) {
     return (
-      <div className="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10" style={{ backgroundImage: 'linear-gradient(120deg, rgba(253, 251, 251, 0.7) 0%, rgba(235, 237, 238, 0.7) 100%)'}}>
+      <div className="bg-linear-to-br from-primary-blue-light via-background to-background flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
         <div className="flex w-full max-w-sm flex-col gap-6">
           <LoginForm onRegister={handleRegister} />
         </div>
