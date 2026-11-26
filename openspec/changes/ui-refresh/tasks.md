@@ -18,12 +18,14 @@ Known risk: the app has no test runner and no test files. Verification is lint, 
 
 ## 3. Login screen
 
-- [ ] 3.1 Preview the block: `bunx --bun shadcn@latest add login-04 --dry-run` and `--diff` for the existing `button`, `card`, `input`, `label` and `field` files. Verify: the output is reviewed and any overwrite is judged cosmetic before installing.
-- [ ] 3.2 Install what is needed with `bunx --bun shadcn@latest add login-04` and move its markup into `src/components/login-form.tsx`, fixing the `"cn"` import to `@/lib/utils`, removing the password field, social buttons and template copy, and using the project logo and an on-brand image panel. Verify: no `placeholder.svg`, no "Acme Inc", name and email fields only, the image panel hidden below `md`.
-- [ ] 3.3 Keep the behavior: validation, `createOrGetUser`, `lean-coffee-user` in `sessionStorage`, and the `/` and `/[boardSlug]` flows. Verify: invalid input shows inline errors with no request, valid input signs in and shows the board list or board.
-- [ ] 3.4 Install `bunx --bun shadcn@latest add @react-bits/Aurora-TS-TW` and mount it in a client wrapper behind the card with `lightMode`, color stops from the `--aurora-*` tokens, `aria-hidden`, `pointer-events-none`, a token gradient fallback without WebGL2, and `paused` for reduced motion. Verify: the canvas fills the viewport behind the card, the form stays clickable and readable, and no console errors appear.
-- [ ] 3.5 Tune the aurora palette in the browser with chrome-devtools screenshots at desktop and 390 px, and record the final stops in one named constant. Verify: screenshots reviewed, light and soft look, contrast of text over the card is sufficient.
-- [ ] 3.6 Run the gates and commit as `feat(ui): rebuild login on login-04 with light aurora`. Verify: lint at or below baseline, tsc 0.
+- [x] 3.1 Preview the block: `bunx --bun shadcn@latest add login-04 --dry-run` and `--diff` for the existing `button`, `card`, `input`, `label` and `field` files. Verify: the output is reviewed and any overwrite is judged cosmetic before installing.
+- [x] 3.2 Install what is needed with `bunx --bun shadcn@latest add login-04` and move its markup into `src/components/login-form.tsx`, fixing the `"cn"` import to `@/lib/utils`, removing the password field, social buttons and template copy, and using the project logo and an on-brand image panel. Verify: no `placeholder.svg`, no "Acme Inc", name and email fields only, the image panel hidden below `md`.
+  - Note: login-04 ui overwrites skipped (cn import broken, radix import differs); markup merged into login-form.tsx
+- [x] 3.3 Keep the behavior: validation, `createOrGetUser`, `lean-coffee-user` in `sessionStorage`, and the `/` and `/[boardSlug]` flows. Verify: invalid input shows inline errors with no request, valid input signs in and shows the board list or board.
+- [x] 3.4 Install `bunx --bun shadcn@latest add @react-bits/Aurora-TS-TW` and mount it in a client wrapper behind the card with `lightMode`, color stops from the `--aurora-*` tokens, `aria-hidden`, `pointer-events-none`, a token gradient fallback without WebGL2, and `paused` for reduced motion. Verify: the canvas fills the viewport behind the card, the form stays clickable and readable, and no console errors appear.
+  - Note: Aurora.tsx vendor ref assignment moved into an effect to satisfy lint; @react-bits registry entry not kept in components.json
+- [x] 3.5 Tune the aurora palette in the browser with chrome-devtools screenshots at desktop and 390 px, and record the final stops in one named constant. Verify: screenshots reviewed, light and soft look, contrast of text over the card is sufficient.
+- [x] 3.6 Run the gates and commit as `feat(ui): rebuild login on login-04 with light aurora`. Verify: lint at or below baseline, tsc 0.
 
 ## 4. Shared shells and primitives
 

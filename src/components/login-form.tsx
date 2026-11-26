@@ -2,18 +2,12 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card"
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { cn } from '@/lib/utils';
+import { AuroraBackground } from '@/components/AuroraBackground';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { User } from '@/types';
 import { createOrGetUser } from '@/lib/api';
 import { APP_VERSION } from '@/lib/version';
@@ -61,7 +55,7 @@ export function LoginForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (validateForm()) {
       setIsSubmitting(true);
       showLoader('Registering user...');
@@ -83,20 +77,21 @@ export function LoginForm({
   };
 
   return (
-    <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <div className="flex justify-center">
+    <div className={cn("flex w-full max-w-4xl flex-col gap-6", className)} {...props}>
+      <AuroraBackground />
+      <div className="flex justify-center md:hidden">
         <Image
           src="/lean_coffee_logo_small.svg"
           alt="Lean Coffee"
-          width={96}
-          height={96}
+          width={198}
+          height={115}
           priority
-          className="w-48 h-48"
+          className="h-auto w-40"
         />
       </div>
-      <Card>
-        <CardContent className="p-6">
-          <form onSubmit={handleSubmit}>
+      <Card className="overflow-hidden p-0">
+        <CardContent className="grid p-0 md:grid-cols-2">
+          <form onSubmit={handleSubmit} noValidate className="p-6 md:p-8">
             <FieldGroup>
               <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2 text-center">
@@ -117,11 +112,11 @@ export function LoginForm({
                     placeholder="Enter your name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className={errors.name ? 'border-red-500' : ''}
+                    aria-invalid={Boolean(errors.name)}
                     required
                   />
                   {errors.name && (
-                    <p className="text-sm text-red-600 mt-1">{errors.name}</p>
+                    <p className="text-destructive mt-1 text-sm">{errors.name}</p>
                   )}
                 </Field>
                 <Field>
@@ -132,16 +127,16 @@ export function LoginForm({
                     placeholder="email@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className={errors.email ? 'border-red-500' : ''}
+                    aria-invalid={Boolean(errors.email)}
                     required
                   />
                   {errors.email && (
-                    <p className="text-sm text-red-600 mt-1">{errors.email}</p>
+                    <p className="text-destructive mt-1 text-sm">{errors.email}</p>
                   )}
                 </Field>
                 <Field>
-                  <Button 
-                    type="submit" 
+                  <Button
+                    type="submit"
                     className="w-full"
                     disabled={isSubmitting}
                   >
@@ -151,19 +146,33 @@ export function LoginForm({
               </div>
             </FieldGroup>
           </form>
+          <div className="bg-primary text-primary-foreground relative hidden flex-col items-center justify-center gap-6 p-8 text-center md:flex">
+            <div className="bg-card rounded-xl p-4 shadow-md">
+              <Image
+                src="/lean_coffee_logo_small.svg"
+                alt=""
+                width={198}
+                height={115}
+                className="h-auto w-44"
+              />
+            </div>
+            <p className="max-w-xs text-balance text-lg font-semibold">
+              Run better Lean Coffee sessions
+            </p>
+          </div>
         </CardContent>
       </Card>
       <div className="text-center">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-xs">
           Lean Coffee v{APP_VERSION}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-xs">
           by{' '}
-          <a 
-            href="https://github.com/cardiadev" 
-            target="_blank" 
+          <a
+            href="https://github.com/cardiadev"
+            target="_blank"
             rel="noopener noreferrer"
-            className="text-muted-foreground hover:text-blue-600 transition-colors"
+            className="text-muted-foreground hover:text-primary transition-colors"
           >
             @cardiadev
           </a>

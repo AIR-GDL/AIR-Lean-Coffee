@@ -11,11 +11,11 @@
   /* Aurora stops for the login background, light mode only.
      Derived from the brand palette: pale brand blue, sky tint,
      soft lavender and teal complements, and a white-ish base. */
-  --aurora-1: #e6f2f9;
-  --aurora-2: #cfe7f6;
-  --aurora-3: #e4e6f7;
-  --aurora-4: #d6f1ef;
-  --aurora-5: #fbfdff;
+  --aurora-1: #b4d8f2;
+  --aurora-2: #6fa6d8;
+  --aurora-3: #cfd0f4;
+  --aurora-4: #bfe6e6;
+  --aurora-5: #ffffff;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
