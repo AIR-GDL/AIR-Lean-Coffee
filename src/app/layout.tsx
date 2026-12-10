@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
-import { Open_Sans } from "next/font/google";
+import { DM_Sans } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { LoaderProvider } from "@/context/LoaderContext";
 import { PusherProvider } from "@/context/PusherContext";
 import PreloadLink from "@/components/PreloadLink";
 
-const openSans = Open_Sans({
+const dmSans = DM_Sans({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-opensans",
+  variable: "--font-dm-sans",
 });
 
 export const metadata: Metadata = {
@@ -26,7 +26,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${openSans.variable} ${openSans.className} h-screen`} suppressHydrationWarning={true}>
+    <html lang="en" className={`${dmSans.variable} ${dmSans.className} h-screen`} suppressHydrationWarning={true}>
       <head>
         <PreloadLink />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=shield,thumb_up,thumb_down,equal" />

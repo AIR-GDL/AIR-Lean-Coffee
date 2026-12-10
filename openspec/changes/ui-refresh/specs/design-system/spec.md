@@ -18,11 +18,11 @@ The system SHALL keep the brand colors `--primary-blue` (#005596), `--primary-bl
 - **THEN** it contains no hex color literals and no inline `linear-gradient` style, except the Aurora color stops that are derived from the tokens in one named constant
 
 ### Requirement: Typography uses the loaded font
-The system SHALL render text with Open Sans, which is loaded through `next/font`. The `--font-sans` and `--font-mono` theme variables SHALL reference fonts that are actually defined.
+The system SHALL render text with DM Sans, which is loaded through `next/font` (variable `--font-dm-sans`). The `--font-sans` and `--font-mono` theme variables SHALL reference fonts that are actually defined.
 
 #### Scenario: Body font
 - **WHEN** any page renders
-- **THEN** the computed font family of body text starts with Open Sans, not a fallback
+- **THEN** the computed font family of body text starts with DM Sans, not a fallback
 
 #### Scenario: No undefined font variables
 - **WHEN** `globals.css` is reviewed

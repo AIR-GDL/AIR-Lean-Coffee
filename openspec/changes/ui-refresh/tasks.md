@@ -11,10 +11,11 @@ Known risk: the app has no test runner and no test files. Verification is lint, 
 
 ## 2. Design tokens and typography
 
-- [x] 2.1 Fix `--font-sans` and `--font-mono` in `src/app/globals.css` to reference defined fonts, and remove the undefined Geist references. Verify: no `--font-geist-*` reference remains, and body text computes to Open Sans in the browser.
+- [x] 2.1 Fix `--font-sans` and `--font-mono` in `src/app/globals.css` to reference defined fonts, and remove the undefined Geist references. Verify: no `--font-geist-*` reference remains, and body text computes to the configured sans font in the browser.
 - [x] 2.2 Keep the brand tokens unchanged and add an `--aurora-*` set of derived tokens for the login background. Verify: `bg-primary` still renders `#005596`, and no hex literal is added outside `globals.css`.
 - [x] 2.3 Remove the inline `linear-gradient` backgrounds from `src/app/page.tsx`, `src/app/[boardSlug]/page.tsx` and `src/components/BoardList.tsx` in favor of token utilities. Verify: `rg "linear-gradient" src` shows none in those files and the three pages look unchanged at a glance.
 - [x] 2.4 Run the gates and commit as `feat(ui): normalize tokens and typography`. Verify: lint at or below baseline, tsc 0.
+- [x] 2.5 Switch the UI font from Open Sans to DM Sans through `next/font` and map `--font-sans` to `--font-dm-sans`. Verify: body text computes to DM Sans in the browser and no Open Sans reference remains in `src/`.
 
 ## 3. Login screen
 
@@ -26,6 +27,7 @@ Known risk: the app has no test runner and no test files. Verification is lint, 
   - Note: Aurora.tsx vendor ref assignment moved into an effect to satisfy lint; @react-bits registry entry not kept in components.json
 - [x] 3.5 Tune the aurora palette in the browser with chrome-devtools screenshots at desktop and 390 px, and record the final stops in one named constant. Verify: screenshots reviewed, light and soft look, contrast of text over the card is sufficient.
 - [x] 3.6 Run the gates and commit as `feat(ui): rebuild login on login-04 with light aurora`. Verify: lint at or below baseline, tsc 0.
+- [ ] 3.7 Rework the login panel: keep the `login-04` two-column layout, replace the solid brand panel with a muted panel holding the logo and the three Lean Coffee steps, no social buttons. Verify: screenshots at desktop and 390 px reviewed, inline validation errors still show, and sign-in still works on `/` and `/[boardSlug]`.
 
 ## 4. Shared shells and primitives
 

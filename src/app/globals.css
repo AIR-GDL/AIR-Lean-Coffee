@@ -16,6 +16,13 @@
   --aurora-3: #cfd0f4;
   --aurora-4: #bfe6e6;
   --aurora-5: #ffffff;
+  /* Warm coffee palette for the login brand panel, taken from the logo
+     (espresso #35281C). Caramel is a darker shade of the logo's #B97632
+     so small text on latte meets WCAG AA contrast. */
+  --latte: #faf6f0;
+  --latte-deep: #f0e4d3;
+  --espresso: #35281c;
+  --caramel: #9a5b1e;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -53,7 +60,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-opensans);
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-primary: var(--primary-blue);
   --color-primary-blue-light: var(--primary-blue-light);
@@ -62,6 +69,10 @@
   --color-aurora-3: var(--aurora-3);
   --color-aurora-4: var(--aurora-4);
   --color-aurora-5: var(--aurora-5);
+  --color-latte: var(--latte);
+  --color-latte-deep: var(--latte-deep);
+  --color-espresso: var(--espresso);
+  --color-caramel: var(--caramel);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

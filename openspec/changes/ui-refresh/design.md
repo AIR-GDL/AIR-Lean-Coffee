@@ -6,7 +6,7 @@ Measured baseline on `feat/ui-refresh`, before any change: lint 70 errors in 27 
 
 Findings that shape the design:
 - `@theme inline` maps `--color-primary` to `--primary-blue`, so `bg-primary` is brand blue, not the neutral `--primary` token. Do not "fix" this.
-- Open Sans is loaded, but `--font-sans` points at undefined Geist variables.
+- Open Sans was loaded (replaced by DM Sans, see D8), but `--font-sans` points at undefined Geist variables.
 - Hand-rolled UI: `Modal.tsx`, `FeedbackMenu.tsx`, `LottieLoader.tsx`, raw `<button>` in about ten files, inline gradient backgrounds on three pages, 27 custom SVG icons plus a Material Symbols wrapper.
 - `/dashboard` is a leftover sidebar template.
 - Unknown: whether anything toggles the `.dark` class.
@@ -49,6 +49,9 @@ After each view: `bun run lint` (compare with 70/27), `bunx tsc --noEmit`, `bun 
 
 ### D7. Subagent split
 Sonnet plans and reviews. Haiku subagents execute: one `lc-executor` per view or per shared component with an explicit brief (files, shadcn components to use, tokens, behavior to preserve, gates). Independent views run in parallel only when they share no files.
+
+### D8. Revision: DM Sans and a muted login-04 panel
+After review, the user rejected the solid brand-blue image panel as too heavy, and confirmed the two-column `login-04` layout as the target. The right panel becomes a warm latte surface built from the logo colors (`--latte`, `--latte-deep`, `--espresso`, `--caramel` tokens) with the stacked logo as the focal point and the three Lean Coffee steps as a quiet vertical timeline. Social buttons, password and template links stay out. The whole UI switches from Open Sans to DM Sans through `next/font` (`--font-dm-sans`), mapped once in `--font-sans`, so every view inherits it without per-component changes.
 
 ## Risks / Trade-offs
 
