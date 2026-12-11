@@ -5,9 +5,10 @@
 
 :root {
   --primary-blue: #005596;
-  --primary-blue-hover: #004275;
-  --primary-blue-light: #e6f2f9;
-  --primary-blue-dark: #003359;
+  /* Derived from --primary-blue so one brand color (global settings) recolors everything. */
+  --primary-blue-hover: color-mix(in oklab, var(--primary-blue) 82%, black);
+  --primary-blue-light: color-mix(in oklab, var(--primary-blue) 10%, white);
+  --primary-blue-dark: color-mix(in oklab, var(--primary-blue) 60%, black);
   /* Aurora stops for the login background, light mode only.
      Derived from the brand palette: pale brand blue, sky tint,
      soft lavender and teal complements, and a white-ish base. */
@@ -64,6 +65,8 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-primary: var(--primary-blue);
   --color-primary-blue-light: var(--primary-blue-light);
+  --color-primary-blue-hover: var(--primary-blue-hover);
+  --color-primary-blue-dark: var(--primary-blue-dark);
   --color-aurora-1: var(--aurora-1);
   --color-aurora-2: var(--aurora-2);
   --color-aurora-3: var(--aurora-3);
@@ -112,6 +115,72 @@
 
 body {
   background: #ffffff;
+}
+
+/* Brand loader (BrandLoader.tsx): indeterminate ring, rising steam, soft glow. */
+.brand-loader-overlay {
+  animation: brand-loader-fade 0.2s ease-out 0.12s both;
+}
+
+.brand-loader-spin {
+  transform-origin: 40px 40px;
+  animation: brand-loader-rotate 1.6s linear infinite;
+}
+
+.brand-loader-arc {
+  stroke-dasharray: 1 214;
+  stroke-dashoffset: 0;
+  animation: brand-loader-dash 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.brand-loader-steam {
+  opacity: 0;
+  animation: brand-loader-steam 1.8s ease-in-out infinite;
+}
+
+.brand-loader-glow {
+  animation: brand-loader-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes brand-loader-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes brand-loader-rotate {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes brand-loader-dash {
+  0% { stroke-dasharray: 1 214; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 120 214; stroke-dashoffset: -30; }
+  100% { stroke-dasharray: 120 214; stroke-dashoffset: -213; }
+}
+
+@keyframes brand-loader-steam {
+  0% { opacity: 0; transform: translateY(3px); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes brand-loader-pulse {
+  0%, 100% { opacity: 0.1; transform: scale(0.9); }
+  50% { opacity: 0.22; transform: scale(1.05); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-loader-spin,
+  .brand-loader-glow {
+    animation: none;
+  }
+  .brand-loader-arc {
+    animation: none;
+    stroke-dasharray: 80 214;
+  }
+  .brand-loader-steam {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 /* Custom animations */

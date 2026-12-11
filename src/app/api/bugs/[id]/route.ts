@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import mongoose from 'mongoose';
 
 const bugReportSchema = new mongoose.Schema({
+  type: { type: String, enum: ['bug', 'idea', 'other'], default: 'bug' },
   title: { type: String, required: true },
   description: { type: String, required: true },
   severity: { type: String, enum: ['low', 'medium', 'high'], required: true },
@@ -21,7 +22,24 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const body = await request.json();
 
     // Validate required fields
-    if (!body.title || !body.description || !body.severity || !body.status) {
+    if (!body.title || !body.description || !body.status) {
+      return NextResponse.json(
+        { error: 'Missing required fields' },
+        { status: 400 }
+      );
+    }
+
+    const existingBug = await BugReport.findById(id);
+    if (!existingBug) {
+      return NextResponse.json(
+        { error: 'Bug report not found' },
+        { status: 404 }
+      );
+    }
+
+    // Severity only applies to bug reports; idea and other feedback may omit it
+    const isBugReport = existingBug.type === 'bug' || body.type === 'bug' || !existingBug.type;
+    if (isBugReport && !body.severity) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
@@ -29,7 +47,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Validate enums
-    if (!['low', 'medium', 'high'].includes(body.severity)) {
+    if (body.severity && !['low', 'medium', 'high'].includes(body.severity)) {
       return NextResponse.json(
         { error: 'Invalid severity level' },
         { status: 400 }
@@ -48,7 +66,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       {
         title: body.title.trim(),
         description: body.description.trim(),
-        severity: body.severity,
+        ...(body.severity ? { severity: body.severity } : {}),
         status: body.status,
       },
       { new: true }

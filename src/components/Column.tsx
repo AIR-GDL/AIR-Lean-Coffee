@@ -74,8 +74,8 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
               {isToDiscussColumn ? (
                 <>
                   {topVotedTopics.length > 0 && (
-                    <div className="bg-[#005596]/[0.03] -mx-3 px-3 py-3 rounded-lg">
-                      <div className="text-xs font-semibold text-[#005596] uppercase tracking-wider mb-2">
+                    <div className="bg-primary/[0.03] -mx-3 px-3 py-3 rounded-lg">
+                      <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-2">
                         Top Voted
                       </div>
                       <SortableContext items={topVotedTopics.map(t => t._id)} strategy={verticalListSortingStrategy}>
@@ -161,7 +161,7 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
         <div className="p-3 border-t shrink-0">
           <Button
             onClick={onAddTopic}
-            className="w-full bg-[#005596] hover:bg-[#004478] text-white"
+            className="w-full bg-primary hover:bg-[#004478] text-white"
             size="lg"
           >
             {buttonIcon || <Plus className="h-5 w-5" />}

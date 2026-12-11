@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
+import { ListSkeleton } from '@/components/ViewSkeletons';
 import {
   Dialog,
   DialogContent,
@@ -35,11 +36,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+const FEEDBACK_TYPE_LABELS = { bug: 'Bug', idea: 'Idea', other: 'Other' } as const;
+
 interface BugReport {
   _id: string;
   title: string;
   description: string;
   severity: 'low' | 'medium' | 'high';
+  type?: 'bug' | 'idea' | 'other';
   timestamp: string;
   userAgent: string;
   userName?: string;
@@ -136,7 +140,7 @@ export default function BugsView({ filters }: BugsViewProps) {
         method: 'DELETE',
       });
       if (!response.ok) throw new Error('Failed to delete bug');
-      toast.success('Bug report deleted successfully');
+      toast.success('Feedback deleted successfully');
       setIsDeleteModalOpen(false);
       setDeletingBugId(null);
       await fetchBugs();
@@ -164,30 +168,26 @@ export default function BugsView({ filters }: BugsViewProps) {
       <header className="flex-shrink-0 bg-background sticky top-0 flex h-14 items-center gap-2 border-b px-4">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-4" />
-        <h1 className="text-lg font-semibold">Bug Reports</h1>
+        <h1 className="text-lg font-semibold">Feedback</h1>
         <span className="text-sm text-muted-foreground ml-2">
           ({filteredBugs.length} of {bugs.length})
         </span>
       </header>
 
       <main className="flex-1 overflow-auto min-h-0 p-4">
-        {isLoading && (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-xl font-semibold text-muted-foreground">Loading bugs...</div>
-          </div>
-        )}
+        {isLoading && <ListSkeleton rows={5} className="max-w-4xl mx-auto" />}
 
         {!isLoading && bugs.length === 0 && (
           <div className="bg-card rounded-xl border shadow-sm p-12 text-center">
             <Bug className="h-12 w-12 text-muted-foreground mx-auto" />
-            <p className="text-muted-foreground mt-4 text-lg">No bug reports yet</p>
+            <p className="text-muted-foreground mt-4 text-lg">No feedback yet</p>
           </div>
         )}
 
         {!isLoading && filteredBugs.length === 0 && bugs.length > 0 && (
           <div className="bg-card rounded-xl border shadow-sm p-12 text-center">
             <Bug className="h-12 w-12 text-muted-foreground mx-auto" />
-            <p className="text-muted-foreground mt-4 text-lg">No bugs match your filters</p>
+            <p className="text-muted-foreground mt-4 text-lg">No feedback matches your filters</p>
           </div>
         )}
 
@@ -210,6 +210,10 @@ export default function BugsView({ filters }: BugsViewProps) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 mb-2 flex-wrap">
                       <h2 className="text-xl font-bold text-foreground truncate break-words">{bug.title}</h2>
+                      <Badge variant="outline" className="flex-shrink-0">
+                        {FEEDBACK_TYPE_LABELS[bug.type ?? 'bug']}
+                      </Badge>
+                      {(bug.type ?? 'bug') === 'bug' && (
                       <Badge
                         variant={bug.severity === 'high' ? 'destructive' : 'secondary'}
                         className={`flex-shrink-0 ${
@@ -222,6 +226,7 @@ export default function BugsView({ filters }: BugsViewProps) {
                       >
                         {bug.severity.toUpperCase()}
                       </Badge>
+                      )}
                       <Badge
                         variant="secondary"
                         className={`flex items-center gap-1 flex-shrink-0 ${
@@ -245,7 +250,7 @@ export default function BugsView({ filters }: BugsViewProps) {
                           <span className="text-muted-foreground/50 mx-2">•</span>
                           <span>Reported: {new Date(bug.createdAt).toLocaleDateString()}</span>
                           <span className="text-muted-foreground/50 mx-2">•</span>
-                          <span>Bug reference: {bug._id.slice(-8)}</span>
+                          <span>Reference: {bug._id.slice(-8)}</span>
                         </span>
                       )}
                     </div>
@@ -276,7 +281,7 @@ export default function BugsView({ filters }: BugsViewProps) {
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Edit Bug Report</DialogTitle>
+            <DialogTitle>Edit Feedback</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
@@ -331,7 +336,7 @@ export default function BugsView({ filters }: BugsViewProps) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveEdit} className="bg-[#005596] hover:bg-[#004478]">Save Changes</Button>
+            <Button onClick={handleSaveEdit} className="bg-primary hover:bg-[#004478]">Save Changes</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -339,7 +344,7 @@ export default function BugsView({ filters }: BugsViewProps) {
       <AlertDialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Bug Report</AlertDialogTitle>
+            <AlertDialogTitle>Delete Feedback</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete this bug report? This action cannot be undone.
             </AlertDialogDescription>

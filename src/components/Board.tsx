@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { SearchTrigger } from '@/components/SearchTrigger';
 import {
   Dialog,
   DialogContent,
@@ -44,6 +45,7 @@ import { triggerTopicEvent } from '@/hooks/usePusherTopics';
 import { triggerTimerEvent } from '@/hooks/usePusherTimer';
 import { triggerUserEvent } from '@/hooks/usePusherUsers';
 import SettingsView from './SettingsView';
+import { BoardSkeleton } from './ViewSkeletons';
 
 interface BoardProps {
   user: User;
@@ -99,7 +101,7 @@ export default function Board({
   const router = useRouter();
   const { topics, isLoading, mutate } = useTopics(boardId);
   const { users, mutate: mutateUsers } = useUsers(boardId);
-  const { showLoader, hideLoader } = useGlobalLoader();
+  const { hideLoader } = useGlobalLoader();
   const [user, setLocalUser] = useState<User>(initialUser);
 
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -975,32 +977,35 @@ export default function Board({
 
   const activeTopic = activeId ? topics.find(t => t._id === activeId) : null;
 
-  // Show loader when loading board
-  useEffect(() => {
-    if (isLoading) {
-      showLoader('Loading board...');
-    } else {
-      hideLoader();
-    }
-  }, [isLoading, showLoader, hideLoader]);
-
   // Show settings view if requested
   if (showSettingsView) {
     return <SettingsView onBack={() => setShowSettingsView(false)} user={user} onLogout={onLogout} />;
   }
 
-  // Don't render board UI until data is loaded
+  // Keep the header in place while topics load so the layout does not jump
   if (isLoading) {
-    return null;
+    return (
+      <div className="flex flex-col h-full min-h-0 overflow-hidden">
+        {/* Header with Sidebar Trigger */}
+        <header className="flex-shrink-0 bg-background sticky top-0 flex h-16 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-4" />
+          <h1 className="text-lg font-semibold">{boardName || 'Lean Coffee Board'}</h1>
+          <SearchTrigger className="ml-auto" />
+        </header>
+        <BoardSkeleton />
+      </div>
+    );
   }
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
       {/* Header with Sidebar Trigger */}
-      <header className="flex-shrink-0 bg-background sticky top-0 flex h-14 items-center gap-2 border-b px-4">
+      <header className="flex-shrink-0 bg-background sticky top-0 flex h-16 items-center gap-2 border-b px-4">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-4" />
         <h1 className="text-lg font-semibold">{boardName || 'Lean Coffee Board'}</h1>
+        <SearchTrigger className="ml-auto" />
       </header>
 
       {/* Timer Display */}
@@ -1132,7 +1137,7 @@ export default function Board({
             <Button
               onClick={handleAddTopic}
               disabled={!newTopicTitle.trim() || isSubmitting}
-              className="bg-[#005596] hover:bg-[#004478] text-white"
+              className="bg-primary hover:bg-[#004478] text-white"
             >
               {isSubmitting ? 'Adding...' : 'Add Topic'}
             </Button>
@@ -1163,7 +1168,7 @@ export default function Board({
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleConfirmDiscuss}
-              className="bg-[#005596] hover:bg-[#004478]"
+              className="bg-primary hover:bg-[#004478]"
             >
               Confirm
             </AlertDialogAction>
@@ -1193,7 +1198,7 @@ export default function Board({
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>1 min</span>
-                  <span className="font-bold text-lg text-[#005596]">{additionalMinutes} minutes</span>
+                  <span className="font-bold text-lg text-primary">{additionalMinutes} minutes</span>
                   <span>20 min</span>
                 </div>
               </div>
@@ -1203,7 +1208,7 @@ export default function Board({
                 </Button>
                 <Button
                   onClick={handleAddTimeConfirm}
-                  className="bg-[#005596] hover:bg-[#004478] text-white"
+                  className="bg-primary hover:bg-[#004478] text-white"
                 >
                   Add Time &amp; Continue
                 </Button>
@@ -1273,7 +1278,7 @@ export default function Board({
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>1 min</span>
-                  <span className="font-bold text-lg text-[#005596]">{additionalMinutes} minutes</span>
+                  <span className="font-bold text-lg text-primary">{additionalMinutes} minutes</span>
                   <span>20 min</span>
                 </div>
               </div>
@@ -1283,7 +1288,7 @@ export default function Board({
                 </Button>
                 <Button
                   onClick={handleAddTimeConfirm}
-                  className="bg-[#005596] hover:bg-[#004478] text-white"
+                  className="bg-primary hover:bg-[#004478] text-white"
                 >
                   Add Time &amp; Continue
                 </Button>
@@ -1342,7 +1347,7 @@ export default function Board({
                         setAdditionalMinutes(timerSettings.durationMinutes);
                         handleAdminResolveVote('continue');
                       }}
-                      className="flex-1 bg-[#005596] hover:bg-[#004478] text-white"
+                      className="flex-1 bg-primary hover:bg-[#004478] text-white"
                       size="sm"
                     >
                       Resolve: Add Time

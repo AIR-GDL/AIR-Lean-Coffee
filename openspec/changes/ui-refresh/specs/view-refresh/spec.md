@@ -41,3 +41,18 @@ The system SHALL keep every refreshed view usable at phone width (no horizontal 
 #### Scenario: Phone width
 - **WHEN** a refreshed view is opened at 390 px width
 - **THEN** content is reachable without horizontal page scroll
+
+### Requirement: Shared app shell with a user menu
+The system SHALL render the board list and the board view inside one app shell: a left sidebar based on the shadcn `sidebar-07` block, collapsible to icons, with a board switcher in the header and a user menu in the footer. Logging out SHALL be available only from the user menu. On phone widths the sidebar SHALL open as a sheet from a trigger in the page header.
+
+#### Scenario: Logout from the user menu
+- **WHEN** a signed-in user opens the user menu in the sidebar footer and chooses "Log out"
+- **THEN** the session user is cleared and the login screen is shown, and no other logout button exists on the board list or the right sidebar
+
+#### Scenario: Switch boards
+- **WHEN** the user opens the board switcher in the sidebar header and picks another board
+- **THEN** the app navigates to that board, and "All boards" returns to the board list
+
+#### Scenario: Collapsed sidebar
+- **WHEN** the sidebar is collapsed to icons
+- **THEN** every item still shows its tooltip and stays usable

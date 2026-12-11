@@ -7,6 +7,7 @@ import { fetchDiscussionHistory } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
+import { ReportsSkeleton } from '@/components/ViewSkeletons';
 import { BarChart3, Clock, MessageSquare, Users, TrendingUp } from 'lucide-react';
 
 interface MonthlyData {
@@ -281,8 +282,8 @@ export default function ReportsView({ boardId }: ReportsViewProps) {
 
       <main className="flex-1 overflow-auto min-h-0 p-4">
         {isLoading && (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-xl font-semibold text-muted-foreground">Loading reports...</div>
+          <div className="max-w-5xl mx-auto">
+            <ReportsSkeleton />
           </div>
         )}
 
@@ -302,8 +303,8 @@ export default function ReportsView({ boardId }: ReportsViewProps) {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Card>
                 <CardContent className="p-4 flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-[#005596]/10">
-                    <MessageSquare className="h-5 w-5 text-[#005596]" />
+                  <div className="p-2 rounded-lg bg-primary/10">
+                    <MessageSquare className="h-5 w-5 text-primary" />
                   </div>
                   <div>
                     <p className="text-2xl font-bold text-foreground">{totalDiscussions}</p>

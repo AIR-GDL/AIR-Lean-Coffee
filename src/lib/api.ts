@@ -1,4 +1,4 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board } from '@/types';
+import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, GlobalSettings } from '@/types';
 
 // User API calls
 export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
@@ -253,6 +253,35 @@ export async function removeBoardAdmin(slug: string, adminEmail: string, request
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.error || 'Failed to remove admin');
+  }
+
+  return response.json();
+}
+
+// Global settings API calls
+export async function getGlobalSettings(): Promise<GlobalSettings> {
+  const response = await fetch('/api/global-settings', {
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to fetch global settings');
+  }
+
+  return response.json();
+}
+
+export async function updateGlobalSettings(requestedByEmail: string, changes: Partial<GlobalSettings>): Promise<GlobalSettings> {
+  const response = await fetch('/api/global-settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...changes, requestedByEmail }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to update global settings');
   }
 
   return response.json();

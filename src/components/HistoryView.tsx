@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { ListSkeleton } from '@/components/ViewSkeletons';
 
 interface HistoryViewProps {
   boardId?: string;
@@ -58,11 +59,7 @@ export default function HistoryView({ boardId }: HistoryViewProps) {
       </header>
 
       <main className="flex-1 overflow-auto min-h-0 p-4">
-        {isLoading && (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-xl font-semibold text-muted-foreground">Loading history...</div>
-          </div>
-        )}
+        {isLoading && <ListSkeleton rows={5} className="max-w-4xl mx-auto" />}
 
         {!isLoading && history.length === 0 && (
           <Card className="p-12 text-center">
@@ -106,7 +103,7 @@ export default function HistoryView({ boardId }: HistoryViewProps) {
                         </div>
                         {topic.votes > 0 && (
                           <Badge variant="secondary" className="gap-1">
-                            <span className="font-semibold text-[#005596]">
+                            <span className="font-semibold text-primary">
                               {topic.votes}
                             </span>
                             <span>vote{topic.votes !== 1 ? 's' : ''}</span>

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useState } from 'react';
-import { LogOut, Clock, Users, Trash2, ShieldCheck, ShieldMinus, ShieldPlus, Bug, ChevronDown, Search } from 'lucide-react';
+import { Clock, Users, Trash2, ShieldCheck, ShieldMinus, ShieldPlus, Bug, ChevronDown, Search } from 'lucide-react';
 import { User } from '@/types';
 import {
   Sidebar,
@@ -56,7 +56,6 @@ interface AppSidebarRightProps extends React.ComponentProps<typeof Sidebar> {
   timerSettings: TimerSettings;
   onTimerChange: (minutes: number) => void;
   participants: Participant[];
-  onLogout: () => void;
   selectedParticipants: Set<string>;
   isSelectMode: boolean;
   onToggleSelectMode: () => void;
@@ -74,7 +73,6 @@ export function AppSidebarRight({
   timerSettings,
   onTimerChange,
   participants,
-  onLogout,
   selectedParticipants,
   isSelectMode,
   onToggleSelectMode,
@@ -116,26 +114,11 @@ export function AppSidebarRight({
       className="sticky top-0 hidden h-svh border-l lg:flex overflow-x-hidden"
       {...props}
     >
-      <SidebarHeader className="h-16 border-b border-sidebar-border">
-        <div className="flex items-center gap-3 px-2 py-2">
-          <Avatar className="h-10 w-10 shrink-0">
-            <AvatarFallback className="bg-[#005596] text-white font-semibold">
-              {getInitials(user.name)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col min-w-0 flex-1">
-            <span className="font-semibold text-sm truncate">{user.name}</span>
-            <span className="text-xs text-muted-foreground truncate">{user.email}</span>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onLogout}
-            title="Logout"
-            className="h-8 w-8 shrink-0"
-          >
-            <LogOut className="h-4 w-4" />
-          </Button>
+      <SidebarHeader className="h-16 justify-center border-b border-sidebar-border">
+        <div className="flex items-center gap-2 px-2">
+          <Users className="text-muted-foreground size-4" />
+          <span className="text-sm font-semibold">Session</span>
+          <span className="text-muted-foreground ml-auto text-xs">{onlineUsers.size} online</span>
         </div>
       </SidebarHeader>
 
@@ -144,7 +127,7 @@ export function AppSidebarRight({
           <>
             <SidebarGroup>
               <SidebarGroupLabel className="flex items-center gap-2">
-                <Badge className="bg-[#005596] hover:bg-[#005596] text-white text-xs px-1.5 py-0 h-5">
+                <Badge className="bg-primary hover:bg-primary text-white text-xs px-1.5 py-0 h-5">
                   {user.votesRemaining}
                 </Badge>
                 Votes Remaining
@@ -156,7 +139,7 @@ export function AppSidebarRight({
                       <div
                         key={vote}
                         className={`flex-1 h-2 rounded-full transition-colors ${
-                          vote <= user.votesRemaining ? 'bg-[#005596]' : 'bg-muted'
+                          vote <= user.votesRemaining ? 'bg-primary' : 'bg-muted'
                         }`}
                       />
                     ))}
@@ -186,7 +169,7 @@ export function AppSidebarRight({
                     />
                     <div className="flex justify-between text-xs text-muted-foreground">
                       <span>1 min</span>
-                      <span className="font-bold text-[#005596]">
+                      <span className="font-bold text-primary">
                         {timerSettings.durationMinutes} min
                       </span>
                       <span>20 min</span>
@@ -194,7 +177,7 @@ export function AppSidebarRight({
                   </div>
                 ) : (
                   <div className="px-3 pt-1 flex items-center justify-center">
-                    <span className="text-3xl font-bold text-[#005596]">
+                    <span className="text-3xl font-bold text-primary">
                       {timerSettings.durationMinutes} min
                     </span>
                   </div>
@@ -351,14 +334,14 @@ export function AppSidebarRight({
                       <span className="flex-1 truncate">{capitalizeName(participant.name)}</span>
                       {isParticipantAdmin(participant) && (
                         <span className="shrink-0" aria-label="Admin">
-                          <ShieldCheck className="h-3.5 w-3.5 text-[#005596]" />
+                          <ShieldCheck className="h-3.5 w-3.5 text-primary" />
                         </span>
                       )}
                       {isAdmin && !isSelectMode && (
                         <Button
                           variant="ghost"
                           size="icon"
-                          className={`h-5 w-5 shrink-0 ${isParticipantAdmin(participant) ? 'text-red-500 hover:text-red-600 hover:bg-red-50' : 'text-[#005596] hover:text-[#004478] hover:bg-blue-50'}`}
+                          className={`h-5 w-5 shrink-0 ${isParticipantAdmin(participant) ? 'text-red-500 hover:text-red-600 hover:bg-red-50' : 'text-primary hover:text-[#004478] hover:bg-blue-50'}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             setPendingRoleChange({
@@ -376,7 +359,7 @@ export function AppSidebarRight({
                           )}
                         </Button>
                       )}
-                      <Badge variant="secondary" className="bg-[#e6f2f9] text-[#005596] hover:bg-[#e6f2f9] shrink-0 text-xs px-1.5 py-0 h-5">
+                      <Badge variant="secondary" className="bg-[#e6f2f9] text-primary hover:bg-[#e6f2f9] shrink-0 text-xs px-1.5 py-0 h-5">
                         {participant.votesRemaining}
                       </Badge>
                     </div>
@@ -415,7 +398,7 @@ export function AppSidebarRight({
                   setPendingRoleChange(null);
                 }
               }}
-              className={pendingRoleChange?.newRole === 'admin' ? 'bg-[#005596] hover:bg-[#004478]' : 'bg-destructive text-destructive-foreground hover:bg-destructive/90'}
+              className={pendingRoleChange?.newRole === 'admin' ? 'bg-primary hover:bg-[#004478]' : 'bg-destructive text-destructive-foreground hover:bg-destructive/90'}
             >
               {pendingRoleChange?.newRole === 'admin' ? 'Promote' : 'Remove'}
             </AlertDialogAction>

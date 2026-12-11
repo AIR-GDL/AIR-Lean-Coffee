@@ -89,6 +89,15 @@ export interface VoteCount {
   favor: number;
 }
 
+export interface GlobalSettings {
+  appName: string;
+  brandColor: string;
+  defaultVotesPerUser: number;
+  defaultDiscussionMinutes: number;
+  minDiscussionMinutes: number;
+  maxDiscussionMinutes: number;
+}
+
 export interface UpdateTopicRequest {
   action?: 'VOTE';
   userEmail?: string;

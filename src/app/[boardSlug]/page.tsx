@@ -9,15 +9,14 @@ import HistoryView from '@/components/HistoryView';
 import BugsView from '@/components/BugsView';
 import ReportsView from '@/components/ReportsView';
 import ChangelogView from '@/components/ChangelogView';
-import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
-import { AppSidebarLeft } from '@/components/app-sidebar-left';
+import { SidebarInset } from '@/components/ui/sidebar';
+import { AppShell } from '@/components/AppShell';
 import { AppSidebarRight } from '@/components/app-sidebar-right';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useUsers } from '@/hooks/useUsers';
 import { usePresenceChannel } from '@/hooks/usePusher';
 import { EVENTS } from '@/lib/pusher-client';
 import { updateUserRole, fetchBoardBySlug, joinBoard } from '@/lib/api';
-import BugReportModal from '@/components/BugReportModal';
 import JoinBoardDialog from '@/components/JoinBoardDialog';
 
 type ViewType = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
@@ -42,7 +41,6 @@ export default function BoardPage() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [isBoardLoading, setIsBoardLoading] = useState(true);
   const [boardError, setBoardError] = useState<string | null>(null);
-  const [showBugReportModal, setShowBugReportModal] = useState(false);
   const [showJoinDialog, setShowJoinDialog] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
   const [selectedParticipants, setSelectedParticipants] = useState<Set<string>>(new Set());
@@ -269,16 +267,32 @@ export default function BoardPage() {
   }
 
   return (
-    <>
-      <SidebarProvider>
-        <AppSidebarLeft
-          onReportBug={() => setShowBugReportModal(true)}
+      <AppShell
+        user={user}
+        onLogout={handleLogout}
+        boardSlug={boardSlug}
+        boardName={board?.name}
+        currentView={currentView}
+        onNavigate={setCurrentView}
+        aside={
+          <AppSidebarRight
+          user={user}
+          timerSettings={timerSettings}
+          onTimerChange={handleTimerChange}
+          participants={users}
+          selectedParticipants={selectedParticipants}
+          isSelectMode={isSelectMode}
+          onToggleSelectMode={() => setIsSelectMode(!isSelectMode)}
+          onToggleParticipantSelection={handleToggleParticipantSelection}
+          onDeleteParticipants={handleDeleteParticipants}
+          onlineUsers={onlineUsers}
+          onRoleChange={handleRoleChange}
           currentView={currentView}
-          onNavigate={setCurrentView}
-          boardSlug={boardSlug}
-          boardName={board?.name}
-          userEmail={user.email}
-        />
+          bugFilters={bugFilters}
+          onBugFiltersChange={setBugFilters}
+          />
+        }
+      >
         <SidebarInset className="flex flex-col h-svh overflow-hidden">
           {currentView === 'board' && (
             <BoardComponent
@@ -302,30 +316,6 @@ export default function BoardPage() {
           {currentView === 'bugs' && <BugsView filters={bugFilters} />}
           {currentView === 'changelog' && <ChangelogView />}
         </SidebarInset>
-        <AppSidebarRight
-          user={user}
-          timerSettings={timerSettings}
-          onTimerChange={handleTimerChange}
-          participants={users}
-          onLogout={handleLogout}
-          selectedParticipants={selectedParticipants}
-          isSelectMode={isSelectMode}
-          onToggleSelectMode={() => setIsSelectMode(!isSelectMode)}
-          onToggleParticipantSelection={handleToggleParticipantSelection}
-          onDeleteParticipants={handleDeleteParticipants}
-          onlineUsers={onlineUsers}
-          onRoleChange={handleRoleChange}
-          currentView={currentView}
-          bugFilters={bugFilters}
-          onBugFiltersChange={setBugFilters}
-        />
-      </SidebarProvider>
-
-      <BugReportModal
-        isOpen={showBugReportModal}
-        onClose={() => setShowBugReportModal(false)}
-      />
-
-    </>
+      </AppShell>
   );
 }

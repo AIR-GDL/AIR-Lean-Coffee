@@ -4,7 +4,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 import { LoaderProvider } from "@/context/LoaderContext";
 import { PusherProvider } from "@/context/PusherContext";
-import PreloadLink from "@/components/PreloadLink";
+import { GlobalSettingsProvider } from "@/components/GlobalSettingsProvider";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -15,9 +15,6 @@ const dmSans = DM_Sans({
 export const metadata: Metadata = {
   title: "Lean Coffee",
   description: "A collaborative lean coffee board for productive discussions",
-  icons: {
-    icon: "/icon.ico",
-  },
 };
 
 export default function RootLayout({
@@ -28,7 +25,6 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${dmSans.variable} ${dmSans.className} h-screen`} suppressHydrationWarning={true}>
       <head>
-        <PreloadLink />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=shield,thumb_up,thumb_down,equal" />
         <style>{`
           .material-symbols-rounded {
@@ -42,9 +38,11 @@ export default function RootLayout({
       </head>
       <body className="antialiased flex flex-col h-screen overflow-hidden" suppressHydrationWarning={true}>
         <PusherProvider>
-          <LoaderProvider>
-            {children}
-          </LoaderProvider>
+          <GlobalSettingsProvider>
+            <LoaderProvider>
+              {children}
+            </LoaderProvider>
+          </GlobalSettingsProvider>
           <Toaster
             position="top-right"
             theme="light"

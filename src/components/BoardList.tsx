@@ -1,17 +1,27 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { Coffee, Lock, Plus, Search, Shield, Users } from 'lucide-react';
 import { Board, User } from '@/types';
 import { fetchUserBoards, createBoard } from '@/lib/api';
+import { AppShell } from '@/components/AppShell';
+import { SearchTrigger } from '@/components/SearchTrigger';
+import { Badge } from '@/components/ui/badge';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+} from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Plus, Coffee, Lock, Users, LogOut, Shield, Search } from 'lucide-react';
-import { APP_VERSION } from '@/lib/version';
+import { Separator } from '@/components/ui/separator';
+import { SidebarInset, SidebarTrigger } from '@/components/ui/sidebar';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import CreateBoardDialog from './CreateBoardDialog';
 import ManageBoardAdminsDialog from './ManageBoardAdminsDialog';
 
@@ -20,6 +30,14 @@ interface BoardListProps {
   onLogout: () => void;
 }
 
+type RoleFilter = 'all' | 'admin' | 'member';
+
+const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'admin', label: 'Admin' },
+  { value: 'member', label: 'Member' },
+];
+
 export default function BoardList({ user, onLogout }: BoardListProps) {
   const router = useRouter();
   const [boards, setBoards] = useState<Board[]>([]);
@@ -27,7 +45,9 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [managingBoard, setManagingBoard] = useState<Board | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'member'>('all');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+
+  const firstName = user.name.split(' ')[0] || user.name;
 
   const filteredBoards = useMemo(() => {
     let result = boards;
@@ -72,171 +92,163 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
     router.push(`/${newBoard.slug}`);
   };
 
-  const handleBoardClick = (slug: string) => {
-    router.push(`/${slug}`);
-  };
+  const handleOpenCreateDialog = () => setShowCreateDialog(true);
 
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10 bg-linear-to-br from-primary-blue-light via-background to-background">
-      <div className="flex w-full max-w-2xl flex-col gap-6">
-        <div className="flex justify-center">
-          <Image
-            src="/lean_coffee_logo_small.svg"
-            alt="Lean Coffee"
-            width={96}
-            height={96}
-            priority
-            className="w-32 h-32"
-          />
-        </div>
+    <AppShell
+      user={user}
+      onLogout={onLogout}
+      boards={boards}
+      onCreateBoard={handleOpenCreateDialog}
+    >
+      <SidebarInset className="h-svh overflow-hidden">
+        <header className="bg-background flex h-16 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbPage>Boards</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          <SearchTrigger className="ml-auto" />
+        </header>
 
-        <div className="text-center">
-          <h1 className="text-2xl font-bold">Welcome back, {user.name}</h1>
-          <p className="text-muted-foreground text-sm mt-1">{user.email}</p>
-        </div>
-
-        <div className="flex justify-between items-center">
-          <h2 className="text-lg font-semibold">Your Boards</h2>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={onLogout}>
-              <LogOut className="h-4 w-4 mr-1" />
-              Logout
-            </Button>
-            <Button size="sm" onClick={() => setShowCreateDialog(true)}>
-              <Plus className="h-4 w-4 mr-1" />
-              New Board
-            </Button>
-          </div>
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center py-12">
-            <p className="text-muted-foreground">Loading boards...</p>
-          </div>
-        ) : boards.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
-              <Coffee className="h-12 w-12 text-muted-foreground" />
-              <div className="text-center">
-                <p className="font-medium">No boards yet</p>
-                <p className="text-sm text-muted-foreground">Create your first Lean Coffee board to get started</p>
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 md:p-8">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex flex-col gap-1">
+                <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
+                <p className="text-muted-foreground text-sm">
+                  Pick a board to continue, or start a new Lean Coffee session.
+                </p>
               </div>
-              <Button onClick={() => setShowCreateDialog(true)}>
-                <Plus className="h-4 w-4 mr-1" />
-                Create Board
+              <Button onClick={handleOpenCreateDialog} className="self-start sm:self-auto">
+                <Plus />
+                New board
               </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search boards..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="flex gap-1 bg-muted rounded-lg p-1">
-                {(['all', 'admin', 'member'] as const).map((filter) => (
-                  <button
-                    key={filter}
-                    onClick={() => setRoleFilter(filter)}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      roleFilter === filter
-                        ? 'bg-white text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {filter === 'all' ? 'All' : filter === 'admin' ? 'Admin' : 'Member'}
-                  </button>
+            {isLoading ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {[0, 1, 2].map((item) => (
+                  <Skeleton key={item} className="h-28 rounded-xl" />
                 ))}
               </div>
-              <span className="text-xs text-muted-foreground ml-auto">
-                {filteredBoards.length} of {boards.length} boards
-              </span>
-            </div>
-
-            <ScrollArea className="max-h-[60vh]">
-              <div className="grid gap-2 pr-3">
-                {filteredBoards.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 gap-2">
-                    <p className="text-sm text-muted-foreground">No boards match your search</p>
+            ) : boards.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="flex flex-col items-center justify-center gap-4 py-12 text-center">
+                  <div className="bg-latte text-caramel flex size-12 items-center justify-center rounded-full">
+                    <Coffee className="size-6" />
                   </div>
+                  <div className="flex flex-col gap-1">
+                    <p className="font-medium">No boards yet</p>
+                    <p className="text-muted-foreground text-sm">
+                      Create your first Lean Coffee board to get started.
+                    </p>
+                  </div>
+                  <Button onClick={handleOpenCreateDialog}>
+                    <Plus />
+                    Create board
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <div className="relative w-full sm:max-w-xs">
+                    <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                    <Input
+                      placeholder="Search boards..."
+                      aria-label="Search boards"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-9"
+                    />
+                  </div>
+                  <Tabs value={roleFilter} onValueChange={(value) => setRoleFilter(value as RoleFilter)}>
+                    <TabsList>
+                      {ROLE_FILTERS.map(({ value, label }) => (
+                        <TabsTrigger key={value} value={value}>
+                          {label}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                  <span className="text-muted-foreground text-xs sm:ml-auto">
+                    {filteredBoards.length} of {boards.length} boards
+                  </span>
+                </div>
+
+                {filteredBoards.length === 0 ? (
+                  <p className="text-muted-foreground py-8 text-center text-sm">
+                    No boards match your search.
+                  </p>
                 ) : (
-                  filteredBoards.map((board) => (
-                    <Card
-                      key={board._id}
-                      className="cursor-pointer hover:shadow-md transition-shadow"
-                      onClick={() => handleBoardClick(board.slug)}
-                    >
-                      <CardContent className="flex items-center justify-between p-4">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50 shrink-0">
-                            <Coffee className="h-5 w-5 text-blue-600" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-medium truncate">{board.name}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              /{board.slug}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {board.admins?.includes(user._id) && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 px-2"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setManagingBoard(board);
-                              }}
-                              title="Manage Admins"
-                            >
-                              <Shield className="h-4 w-4 text-blue-600" />
-                            </Button>
-                          )}
-                          {board.hasPassword && (
-                            <Badge variant="secondary" className="text-xs">
-                              <Lock className="h-3 w-3 mr-1" />
-                              Protected
-                            </Badge>
-                          )}
-                          <Badge variant="outline" className="text-xs">
-                            <Users className="h-3 w-3 mr-1" />
-                            {board.members?.length || 0}
-                          </Badge>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {filteredBoards.map((board) => {
+                      const isBoardAdmin = board.admins?.includes(user._id);
+
+                      return (
+                        <Card
+                          key={board._id}
+                          className="hover:border-primary/30 has-focus-visible:ring-ring/50 relative gap-0 py-0 transition-[box-shadow,border-color] hover:shadow-md has-focus-visible:ring-[3px]"
+                        >
+                          <CardContent className="flex flex-col gap-4 p-4">
+                            <div className="flex items-start gap-3">
+                              <div className="bg-primary-blue-light text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+                                <Coffee className="size-5" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <Link
+                                  href={`/${board.slug}`}
+                                  className="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-xl"
+                                >
+                                  {board.name}
+                                </Link>
+                                <p className="text-muted-foreground truncate text-xs">/{board.slug}</p>
+                              </div>
+                              {isBoardAdmin && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="relative z-10 size-8 shrink-0"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setManagingBoard(board);
+                                  }}
+                                  aria-label={`Manage admins of ${board.name}`}
+                                  title="Manage admins"
+                                >
+                                  <Shield className="text-primary" />
+                                </Button>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isBoardAdmin && <Badge variant="secondary">Admin</Badge>}
+                              {board.hasPassword && (
+                                <Badge variant="secondary">
+                                  <Lock />
+                                  Protected
+                                </Badge>
+                              )}
+                              <Badge variant="outline">
+                                <Users />
+                                {board.members?.length || 0}
+                              </Badge>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
-            </ScrollArea>
+            )}
           </div>
-        )}
-
-        <div className="text-center">
-          <p className="text-xs text-muted-foreground">
-            Lean Coffee v{APP_VERSION}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            by{' '}
-            <a
-              href="https://github.com/cardiadev"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-blue-600 transition-colors"
-            >
-              @cardiadev
-            </a>
-          </p>
         </div>
-      </div>
+      </SidebarInset>
 
       <CreateBoardDialog
         open={showCreateDialog}
@@ -253,6 +265,6 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
           onUpdated={loadBoards}
         />
       )}
-    </div>
+    </AppShell>
   );
 }

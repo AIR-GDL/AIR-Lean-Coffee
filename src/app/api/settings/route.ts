@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import AppSettings from '@/models/AppSettings';
+import { getOrCreateGlobalSettings } from '@/models/GlobalSettings';
 
 interface AppSettingsData {
   boardId?: string;
@@ -28,11 +29,12 @@ export async function GET(request: NextRequest) {
     const settings = await AppSettings.findOne({ boardId });
 
     if (!settings) {
-      // Return default settings
+      // Seed board defaults from the global settings
+      const globalSettings = await getOrCreateGlobalSettings();
       const defaultSettings: AppSettingsData = {
-        votesPerUser: 3,
-        minDiscussionMinutes: 1,
-        maxDiscussionMinutes: 10,
+        votesPerUser: globalSettings.defaultVotesPerUser,
+        minDiscussionMinutes: globalSettings.minDiscussionMinutes,
+        maxDiscussionMinutes: globalSettings.maxDiscussionMinutes,
         hideArchivedTopics: false,
       };
       return NextResponse.json(defaultSettings);

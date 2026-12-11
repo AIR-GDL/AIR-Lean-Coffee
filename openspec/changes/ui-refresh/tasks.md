@@ -35,12 +35,12 @@ Known risk: the app has no test runner and no test files. Verification is lint, 
 - [ ] 4.2 Replace `FeedbackMenu.tsx` markup with `DropdownMenu` and `Button`. Verify: the menu opens, items fire `onReportBug` and `onViewChangelog`, and it closes on outside click.
 - [ ] 4.3 Restyle `LottieLoader.tsx`, `LoadingSpinner.tsx` and the global loader with tokens and shadcn patterns, keeping the Lottie animation and the minimum display time. Verify: the loader shows and hides as before.
 - [ ] 4.4 Replace raw `<button>` elements with `Button` in `AppHeader`, `Timer`, `TopicCard`, `SettingsView`, `ChangelogModal`, `app/error.tsx` and `[boardSlug]/page.tsx`, and delete `LoaderExample.tsx` if unused. Verify: `rg "<button" src/components src/app` shows no raw buttons outside `ui/` and icons.
-- [ ] 4.5 Refresh `AppHeader`, `app-sidebar-left` and `app-sidebar-right` with the sidebar, tooltip and avatar primitives. Verify: navigation, user menu and logout work.
+- [ ] 4.5 Build the shared app shell on `sidebar-07` (`AppSidebar`, `SidebarBoardSwitcher`, `SidebarUserMenu`), move logout into the user menu, give the right sidebar a "Session" header, and remove `app-sidebar-left.tsx`. Verify: navigation, board switching, user menu and logout work on `/` and `/[boardSlug]`.
 - [ ] 4.6 Run the gates and commit as `feat(ui): move shared shells to shadcn primitives`. Verify: lint at or below baseline, tsc 0.
 
 ## 5. Board list and board creation
 
-- [ ] 5.1 Refresh `BoardList`, `BoardNew`, `CreateBoardDialog`, `JoinBoardDialog` and `ManageBoardAdminsDialog` with Card, Dialog, Input, Field, Badge and Button. Verify: create, join with a password and manage admins all work against the develop database.
+- [ ] 5.1 Move `BoardList` into the app shell (sidebar, breadcrumb header, board grid, shadcn Tabs for the role filter) and refresh `BoardList`, `BoardNew`, `CreateBoardDialog`, `JoinBoardDialog` and `ManageBoardAdminsDialog` with Card, Dialog, Input, Field, Badge and Button. Verify: create, join with a password and manage admins all work against the develop database.
 - [ ] 5.2 Run the gates and commit as `feat(ui): refresh board list and board dialogs`. Verify: lint at or below baseline, tsc 0.
 
 ## 6. Board and topics

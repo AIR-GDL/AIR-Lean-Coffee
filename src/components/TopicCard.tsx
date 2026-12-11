@@ -238,7 +238,7 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
                 e.stopPropagation();
                 setShowArchiveConfirm(true);
               }}
-              className="flex items-center justify-center w-7 h-7 shrink-0 rounded-full text-muted-foreground hover:text-white transition-all duration-300 bg-muted hover:bg-[#005596] cursor-pointer"
+              className="flex items-center justify-center w-7 h-7 shrink-0 rounded-full text-muted-foreground hover:text-white transition-all duration-300 bg-muted hover:bg-primary cursor-pointer"
               title="Archive topic"
             >
               <ArchiveIcon size={14} />
@@ -300,7 +300,7 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
                     <Button
                       onClick={handleSave}
                       disabled={!hasChanges || isSaving}
-                      className="bg-[#005596] hover:bg-[#004478] text-white"
+                      className="bg-primary hover:bg-[#004478] text-white"
                     >
                       {isSaving ? 'Saving...' : 'Save'}
                     </Button>
@@ -356,7 +356,7 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
             <Button
               onClick={handleArchive}
               disabled={isArchiving}
-              className="bg-[#005596] hover:bg-[#004478] text-white"
+              className="bg-primary hover:bg-[#004478] text-white"
             >
               {isArchiving ? 'Archiving...' : 'Archive'}
             </Button>

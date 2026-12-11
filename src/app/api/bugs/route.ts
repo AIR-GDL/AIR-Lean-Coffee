@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import mongoose from 'mongoose';
 
+const FEEDBACK_TYPES = ['bug', 'idea', 'other'] as const;
+
 const bugReportSchema = new mongoose.Schema({
+  type: { type: String, enum: FEEDBACK_TYPES, default: 'bug' },
   title: { type: String, required: true },
   description: { type: String, required: true },
   severity: { type: String, enum: ['low', 'medium', 'high'], required: true },
@@ -21,16 +24,28 @@ export async function POST(request: NextRequest) {
     await connectDB();
     const body = await request.json();
 
-    // Validate required fields
-    if (!body.title || !body.description || !body.severity) {
+    const type = body.type ?? 'bug';
+
+    // Validate feedback type
+    if (!FEEDBACK_TYPES.includes(type)) {
       return NextResponse.json(
-        { error: 'Missing required fields: title, description, severity' },
+        { error: 'Invalid feedback type' },
         { status: 400 }
       );
     }
 
-    // Validate severity
-    if (!['low', 'medium', 'high'].includes(body.severity)) {
+    const isBug = type === 'bug';
+
+    // Validate required fields (severity only applies to bugs)
+    if (!body.title || !body.description || (isBug && !body.severity)) {
+      return NextResponse.json(
+        { error: isBug ? 'Missing required fields: title, description, severity' : 'Missing required fields: title, description' },
+        { status: 400 }
+      );
+    }
+
+    // Validate severity for bugs; ideas and other feedback are stored as low
+    if (isBug && !['low', 'medium', 'high'].includes(body.severity)) {
       return NextResponse.json(
         { error: 'Invalid severity level' },
         { status: 400 }
@@ -38,9 +53,10 @@ export async function POST(request: NextRequest) {
     }
 
     const bugReport = new BugReport({
+      type,
       title: body.title.trim(),
       description: body.description.trim(),
-      severity: body.severity,
+      severity: isBug ? body.severity : 'low',
       timestamp: body.timestamp || new Date().toISOString(),
       userAgent: body.userAgent || '',
       userName: body.userName || '',
