@@ -11,6 +11,13 @@ export interface Board {
   updatedAt: string;
 }
 
+export interface BoardAdminSummary {
+  _id: string;
+  name: string;
+  email: string;
+  isCreator: boolean;
+}
+
 export interface User {
   _id: string;
   name: string;

@@ -2,6 +2,81 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Board from '@/models/Board';
 import User from '@/models/User';
+import type { BoardAdminSummary } from '@/types';
+
+/**
+ * Lists a board's admins, and the members who could become admins, with names and emails.
+ * The requester is sent by the client in `X-Requested-By-Email` (identity is
+ * client-side, see CLAUDE.md) and must be a member of the board.
+ */
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ slug: string }> }
+) {
+  try {
+    await connectDB();
+    const { slug } = await params;
+    const requestedByEmail = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
+
+    if (!requestedByEmail) {
+      return NextResponse.json(
+        { error: 'X-Requested-By-Email header is required' },
+        { status: 400 }
+      );
+    }
+
+    const board = await Board.findOne({ slug });
+    if (!board) {
+      return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+    }
+
+    const requester = await User.findOne({ email: requestedByEmail });
+    const isMember =
+      requester &&
+      (board.members.some((id) => id.toString() === requester._id.toString()) ||
+        board.admins.some((id) => id.toString() === requester._id.toString()));
+
+    if (!isMember) {
+      return NextResponse.json(
+        { error: 'Only board members can view admins' },
+        { status: 403 }
+      );
+    }
+
+    const boardUsers = await User.find({ _id: { $in: [...board.admins, ...board.members] } })
+      .select('name email')
+      .lean();
+
+    const creatorId = board.createdBy.toString();
+    const adminIds = new Set(board.admins.map((id) => id.toString()));
+    const toSummary = (user: (typeof boardUsers)[number]): BoardAdminSummary => ({
+      _id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      isCreator: user._id.toString() === creatorId,
+    });
+    const byName = (a: BoardAdminSummary, b: BoardAdminSummary) => a.name.localeCompare(b.name);
+
+    const admins = boardUsers
+      .filter((user) => adminIds.has(user._id.toString()))
+      .map(toSummary)
+      .sort((a, b) => Number(b.isCreator) - Number(a.isCreator) || byName(a, b));
+
+    // Members who are not admins yet, offered as candidates in the dialog.
+    const candidates = boardUsers
+      .filter((user) => !adminIds.has(user._id.toString()))
+      .map(toSummary)
+      .sort(byName);
+
+    return NextResponse.json({ admins, candidates }, { status: 200 });
+  } catch (error) {
+    console.error('Error in GET /api/boards/[slug]/admins:', error);
+    return NextResponse.json(
+      { error: 'Failed to load admins' },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(
   request: NextRequest,

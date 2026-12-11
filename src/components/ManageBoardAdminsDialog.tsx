@@ -1,20 +1,33 @@
 'use client';
 
 import { useState } from 'react';
-import { Board, User } from '@/types';
-import { addBoardAdmin, removeBoardAdmin } from '@/lib/api';
+import useSWR from 'swr';
+import { ChevronsUpDown, Crown, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
+import { Board, BoardAdminSummary, User } from '@/types';
+import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Shield, UserPlus, X, Crown } from 'lucide-react';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface ManageBoardAdminsDialogProps {
   open: boolean;
@@ -24,6 +37,16 @@ interface ManageBoardAdminsDialogProps {
   onUpdated: () => void;
 }
 
+const getInitials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || '?';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function ManageBoardAdminsDialog({
   open,
   onOpenChange,
@@ -31,29 +54,45 @@ export default function ManageBoardAdminsDialog({
   currentUser,
   onUpdated,
 }: ManageBoardAdminsDialogProps) {
-  const [email, setEmail] = useState('');
+  const [query, setQuery] = useState('');
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [removingEmail, setRemovingEmail] = useState<string | null>(null);
 
-  const isCurrentUserAdmin = board.admins?.some(
-    (adminId) => adminId === currentUser._id
+  const isCurrentUserAdmin = board.admins?.some((adminId) => adminId === currentUser._id);
+
+  const {
+    data,
+    isLoading: isLoadingAdmins,
+    mutate: reloadAdmins,
+  } = useSWR(
+    open && isCurrentUserAdmin ? ['board-admins', board.slug, currentUser.email] : null,
+    ([, slug, requestedByEmail]) => fetchBoardAdmins(slug, requestedByEmail),
+    {
+      revalidateOnFocus: false,
+      onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to load admins'),
+    },
   );
 
-  const handleAddAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) {
-      setError('Email is required');
-      return;
-    }
+  const admins = data?.admins ?? [];
+  const candidates = data?.candidates ?? [];
+  const trimmedQuery = query.trim().toLowerCase();
+  const isEmailQuery = EMAIL_PATTERN.test(trimmedQuery);
+  const isKnownEmail =
+    candidates.some((candidate) => candidate.email.toLowerCase() === trimmedQuery) ||
+    admins.some((admin) => admin.email.toLowerCase() === trimmedQuery);
+  const canAddByEmail = isEmailQuery && !isKnownEmail;
 
+  const handleAddAdmin = async (adminEmail: string) => {
+    setIsPickerOpen(false);
     setIsSubmitting(true);
     setError('');
-    setSuccess('');
     try {
-      const result = await addBoardAdmin(board.slug, email.trim(), currentUser.email);
-      setSuccess(result.message);
-      setEmail('');
+      const result = await addBoardAdmin(board.slug, adminEmail, currentUser.email);
+      toast.success(result.message);
+      setQuery('');
+      await reloadAdmins();
       onUpdated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add admin');
@@ -62,12 +101,21 @@ export default function ManageBoardAdminsDialog({
     }
   };
 
-  const handleRemoveAdmin = async (adminEmail: string) => {
+  const handleRemoveAdmin = async (admin: BoardAdminSummary) => {
+    setRemovingEmail(admin.email);
     try {
-      await removeBoardAdmin(board.slug, adminEmail, currentUser.email);
+      const result = await removeBoardAdmin(board.slug, admin.email, currentUser.email);
+      toast.success(result.message);
       onUpdated();
+      if (admin._id === currentUser._id) {
+        onOpenChange(false);
+        return;
+      }
+      await reloadAdmins();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove admin');
+      toast.error(err instanceof Error ? err.message : 'Failed to remove admin');
+    } finally {
+      setRemovingEmail(null);
     }
   };
 
@@ -78,83 +126,168 @@ export default function ManageBoardAdminsDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5" />
-            Manage Admins &mdash; {board.name}
+            <Shield className="text-primary size-5" />
+            Manage admins
           </DialogTitle>
           <DialogDescription>
-            Admins can manage settings, topics, and add other admins to this board.
+            Admins of <span className="text-foreground font-medium">{board.name}</span> can manage
+            settings, topics and other admins.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
-          {board.admins && board.admins.length > 0 && (
-            <div className="space-y-2">
-              <Label className="text-sm font-medium">Current Admins</Label>
-              <div className="space-y-2">
-                {board.members
-                  ?.filter((memberId) => board.admins?.includes(memberId))
-                  .map((memberId) => {
-                    const isCreator = memberId === board.createdBy;
-                    return (
-                      <div
-                        key={memberId}
-                        className="flex items-center justify-between p-2 rounded-md bg-muted/50"
-                      >
-                        <div className="flex items-center gap-2">
-                          {isCreator ? (
-                            <Crown className="h-4 w-4 text-amber-500" />
-                          ) : (
-                            <Shield className="h-4 w-4 text-blue-500" />
-                          )}
-                          <span className="text-sm">{memberId}</span>
-                          {isCreator && (
-                            <Badge variant="secondary" className="text-xs">
-                              Creator
-                            </Badge>
-                          )}
-                        </div>
-                        {!isCreator && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemoveAdmin(memberId);
-                            }}
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        )}
+        <div className="flex flex-col gap-6">
+          <section aria-labelledby="current-admins-heading" className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <h3 id="current-admins-heading" className="text-sm font-medium">
+                Current admins
+              </h3>
+              {!isLoadingAdmins && (
+                <span className="text-muted-foreground text-xs tabular-nums">{admins.length}</span>
+              )}
+            </div>
+
+            <ul className="divide-y rounded-lg border">
+              {isLoadingAdmins
+                ? [0, 1].map((item) => (
+                    <li key={item} className="flex items-center gap-3 p-3">
+                      <Skeleton className="size-9 rounded-full" />
+                      <div className="flex flex-1 flex-col gap-1.5">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-3 w-44" />
                       </div>
+                    </li>
+                  ))
+                : admins.map((admin) => {
+                    const isYou = admin._id === currentUser._id;
+                    const isRemoving = removingEmail === admin.email;
+                    return (
+                      <li key={admin._id} className="flex items-center gap-3 p-3">
+                        <Avatar className="size-9">
+                          <AvatarFallback
+                            className={
+                              admin.isCreator
+                                ? 'bg-latte text-caramel ring-latte-deep text-xs font-semibold ring-1'
+                                : 'bg-primary-blue-light text-primary text-xs font-semibold'
+                            }
+                          >
+                            {getInitials(admin.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-medium">{admin.name}</span>
+                            {isYou && <span className="text-muted-foreground text-xs">(you)</span>}
+                          </div>
+                          <p className="text-muted-foreground truncate text-xs">{admin.email}</p>
+                        </div>
+                        {admin.isCreator ? (
+                          <Badge className="bg-latte text-caramel border-latte-deep gap-1">
+                            <Crown />
+                            Creator
+                          </Badge>
+                        ) : (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-muted-foreground hover:text-destructive size-8"
+                                onClick={() => handleRemoveAdmin(admin)}
+                                disabled={isRemoving}
+                                aria-label={`Remove ${admin.name} as admin`}
+                              >
+                                {isRemoving ? <Loader2 className="animate-spin" /> : <UserMinus />}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Remove admin</TooltipContent>
+                          </Tooltip>
+                        )}
+                      </li>
                     );
                   })}
-              </div>
-            </div>
-          )}
+            </ul>
+          </section>
 
-          <form onSubmit={handleAddAdmin} className="space-y-3">
-            <Label htmlFor="admin-email">Add Admin by Email</Label>
-            <div className="flex gap-2">
-              <Input
-                id="admin-email"
-                type="email"
-                placeholder="user@example.com"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setError('');
-                  setSuccess('');
-                }}
-                className={error ? 'border-red-500' : ''}
-              />
-              <Button type="submit" size="sm" disabled={isSubmitting} className="shrink-0">
-                <UserPlus className="h-4 w-4 mr-1" />
-                {isSubmitting ? 'Adding...' : 'Add'}
-              </Button>
-            </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            {success && <p className="text-sm text-green-600">{success}</p>}
-          </form>
+          <Field data-invalid={Boolean(error) || undefined}>
+            <FieldLabel id="add-admin-label">Add an admin</FieldLabel>
+            <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-haspopup="listbox"
+                  aria-expanded={isPickerOpen}
+                  aria-labelledby="add-admin-label"
+                  aria-invalid={Boolean(error)}
+                  disabled={isSubmitting || isLoadingAdmins}
+                  className="text-muted-foreground w-full justify-between font-normal"
+                >
+                  <span className="flex items-center gap-2">
+                    {isSubmitting ? <Loader2 className="animate-spin" /> : <UserPlus />}
+                    {isSubmitting ? 'Adding admin...' : 'Pick a board member or type an email'}
+                  </span>
+                  <ChevronsUpDown className="opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+                <Command>
+                  <CommandInput
+                    value={query}
+                    onValueChange={setQuery}
+                    placeholder="Search members or enter an email..."
+                  />
+                  <CommandList>
+                    {!canAddByEmail && (
+                      <CommandEmpty>
+                        {candidates.length === 0
+                          ? 'Every member is already an admin. Type an email to add someone else.'
+                          : 'No members match. Type a full email to add someone else.'}
+                      </CommandEmpty>
+                    )}
+                    {candidates.length > 0 && (
+                      <CommandGroup heading="Board members">
+                        {candidates.map((candidate) => (
+                          <CommandItem
+                            key={candidate._id}
+                            value={`${candidate.name} ${candidate.email}`}
+                            onSelect={() => handleAddAdmin(candidate.email)}
+                          >
+                            <Avatar className="size-7">
+                              <AvatarFallback className="bg-muted text-[10px] font-semibold">
+                                {getInitials(candidate.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm">{candidate.name}</p>
+                              <p className="text-muted-foreground truncate text-xs">{candidate.email}</p>
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    )}
+                    {canAddByEmail && (
+                      <CommandGroup heading="By email" forceMount>
+                        <CommandItem
+                          forceMount
+                          value={`add-by-email ${trimmedQuery}`}
+                          onSelect={() => handleAddAdmin(trimmedQuery)}
+                        >
+                          <Mail />
+                          <span className="truncate">
+                            Add <span className="font-medium">{trimmedQuery}</span>
+                          </span>
+                        </CommandItem>
+                      </CommandGroup>
+                    )}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            <FieldDescription>
+              Board members are listed first. Anyone else needs to have signed in to Lean Coffee once.
+            </FieldDescription>
+            {error && <FieldError>{error}</FieldError>}
+          </Field>
         </div>
       </DialogContent>
     </Dialog>

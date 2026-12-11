@@ -1,4 +1,4 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, GlobalSettings } from '@/types';
+import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings } from '@/types';
 
 // User API calls
 export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
@@ -228,6 +228,22 @@ export async function deleteUser(userId: string): Promise<void> {
 }
 
 // Board admin management
+export async function fetchBoardAdmins(
+  slug: string,
+  requestedByEmail: string,
+): Promise<{ admins: BoardAdminSummary[]; candidates: BoardAdminSummary[] }> {
+  const response = await fetch(`/api/boards/${slug}/admins`, {
+    headers: { 'X-Requested-By-Email': requestedByEmail },
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to load admins');
+  }
+
+  return response.json();
+}
+
 export async function addBoardAdmin(slug: string, adminEmail: string, requestedByEmail: string): Promise<{ message: string }> {
   const response = await fetch(`/api/boards/${slug}/admins`, {
     method: 'POST',
