@@ -2,6 +2,19 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [4.2.0] - 12 Dec 2026
+
+### Added
+- New Reports: pick 30 days, 90 days, 12 months or all time and see the change against the previous period
+- Activity chart, top proposers and voters, most voted topics, longest discussions, busiest weekdays, top words and most shared sites
+- A shortcut from Reports to Wrapped
+
+### Fixed
+- Links inside topic descriptions and one Wrapped slide used black instead of the brand color
+
+### Technical
+- Replaced D3 with shadcn charts (Recharts)
+
 ## [4.1.0] - 12 Dec 2026
 
 ### Added
