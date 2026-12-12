@@ -138,27 +138,66 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines;
 }
 
-/** Draws text that fades and rises in, starting `delay` seconds into the slide. Returns the next y. */
-function drawBlock(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  y: number,
-  opts: { size: number; weight: number; color: string; t: number; delay: number; maxLines?: number; tracking?: number; lineHeight?: number },
-) {
-  const progress = easeOut((opts.t - opts.delay) / 0.7);
+interface BlockStyle {
+  size: number;
+  minSize: number;
+  weight: number;
+  color: string;
+  maxLines: number;
+  lineHeight?: number;
+  tracking?: number;
+}
+
+interface LaidOutBlock {
+  lines: string[];
+  font: string;
+  size: number;
+  lineHeight: number;
+  height: number;
+  style: BlockStyle;
+}
+
+const TEXT_WIDTH = WIDTH - 160;
+
+/**
+ * Measures a block before drawing it. Shrinks the font until the text fits in
+ * `maxLines` without overflowing the width, so long names and titles never
+ * collide with the next block. Ellipsis is the last resort at `minSize`.
+ */
+function layoutBlock(ctx: CanvasRenderingContext2D, text: string, style: BlockStyle): LaidOutBlock {
+  ctx.save();
+  ctx.letterSpacing = style.tracking ? `${style.tracking}px` : '0px';
+  let size = style.size;
+  let lines: string[] = [];
+  let font = '';
+  for (;;) {
+    font = `${style.weight} ${size}px ${fontFamily()}`;
+    ctx.font = font;
+    lines = wrapLines(ctx, text, TEXT_WIDTH, Number.POSITIVE_INFINITY);
+    const widest = Math.max(...lines.map((line) => ctx.measureText(line).width));
+    if ((lines.length <= style.maxLines && widest <= TEXT_WIDTH) || size <= style.minSize) break;
+    size = Math.max(style.minSize, Math.floor(size * 0.92));
+  }
+  if (lines.length > style.maxLines) lines = wrapLines(ctx, text, TEXT_WIDTH, style.maxLines);
+  ctx.restore();
+  const lineHeight = size * (style.lineHeight ?? 1.08);
+  return { lines, font, size, lineHeight, height: lines.length * lineHeight, style };
+}
+
+/** Draws a laid-out block that fades and rises in, starting `delay` seconds into the slide. */
+function drawBlock(ctx: CanvasRenderingContext2D, block: LaidOutBlock, y: number, t: number, delay: number) {
+  const progress = easeOut((t - delay) / 0.7);
   ctx.save();
   ctx.globalAlpha = progress;
-  ctx.font = `${opts.weight} ${opts.size}px ${fontFamily()}`;
-  ctx.fillStyle = opts.color;
+  ctx.font = block.font;
+  ctx.fillStyle = block.style.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  if (opts.tracking) ctx.letterSpacing = `${opts.tracking}px`;
-  const lines = wrapLines(ctx, text, WIDTH - 160, opts.maxLines ?? 3);
-  const lineHeight = opts.size * (opts.lineHeight ?? 1.05);
+  ctx.letterSpacing = block.style.tracking ? `${block.style.tracking}px` : '0px';
   const offset = (1 - progress) * 40;
-  lines.forEach((line, index) => ctx.fillText(line, WIDTH / 2, y + offset + index * lineHeight));
+  // Fit any single line that is still too wide (one very long word) by compressing it.
+  block.lines.forEach((line, index) => ctx.fillText(line, WIDTH / 2, y + offset + index * block.lineHeight, TEXT_WIDTH));
   ctx.restore();
-  return y + lines.length * lineHeight;
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, colors: [string, string, string], time: number) {
@@ -192,6 +231,20 @@ function drawBackground(ctx: CanvasRenderingContext2D, colors: [string, string, 
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 }
 
+/** Shrinks a single line down to `minSize`, then truncates it with an ellipsis. Sets ctx.font. */
+function fitSingleLine(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, weight: number, size: number, minSize: number) {
+  let current = size;
+  ctx.font = `${weight} ${current}px ${fontFamily()}`;
+  while (ctx.measureText(text).width > maxWidth && current > minSize) {
+    current -= 2;
+    ctx.font = `${weight} ${current}px ${fontFamily()}`;
+  }
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let trimmed = text;
+  while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) trimmed = trimmed.slice(0, -1);
+  return `${trimmed.trimEnd()}…`;
+}
+
 function drawRows(ctx: CanvasRenderingContext2D, rows: [string, string][], y: number, t: number) {
   const x = 110;
   const width = WIDTH - 220;
@@ -216,10 +269,10 @@ function drawRows(ctx: CanvasRenderingContext2D, rows: [string, string][], y: nu
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     ctx.textAlign = 'left';
     ctx.fillText(label, x + 50, rowY);
-    ctx.font = `800 46px ${fontFamily()}`;
+    const available = width - 100 - ctx.measureText(label).width - 40;
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'right';
-    ctx.fillText(value, x + width - 50, rowY, width / 2);
+    ctx.fillText(fitSingleLine(ctx, value, available, 800, 46, 32), x + width - 50, rowY);
     ctx.restore();
   });
 }
@@ -227,32 +280,42 @@ function drawRows(ctx: CanvasRenderingContext2D, rows: [string, string][], y: nu
 function drawFrame(ctx: CanvasRenderingContext2D, frame: ShareFrame, t: number, globalTime: number, progress?: { index: number; total: number; slideProgress: number }) {
   drawBackground(ctx, frame.colors, globalTime);
 
-  const blocks: { kind: 'kicker' | 'count' | 'big' | 'title' | 'caption'; text: string; height: number }[] = [];
-  if (frame.kicker) blocks.push({ kind: 'kicker', text: frame.kicker.toUpperCase(), height: 70 });
-  if (frame.countTo !== undefined) blocks.push({ kind: 'count', text: '', height: 300 });
-  if (frame.big) blocks.push({ kind: 'big', text: frame.big, height: frame.big.length > 12 ? 300 : 260 });
-  if (frame.title) blocks.push({ kind: 'title', text: frame.title, height: frame.rows ? 130 : 200 });
-  if (frame.caption) blocks.push({ kind: 'caption', text: frame.caption, height: 160 });
-  const rowsHeight = frame.rows ? frame.rows.length * 110 + 80 : 0;
-  const totalHeight = blocks.reduce((sum, block) => sum + block.height, 0) + rowsHeight;
-  let y = Math.max(220, (HEIGHT - totalHeight) / 2);
+  const kinds: { kind: 'kicker' | 'count' | 'big' | 'title' | 'caption'; text: string; style: BlockStyle; gapAfter: number }[] = [];
+  const countText = (value: number) => `${value.toFixed(frame.countDecimals ?? 0)}${frame.countSuffix ?? ''}`;
+  if (frame.kicker) {
+    kinds.push({ kind: 'kicker', text: frame.kicker.toUpperCase(), gapAfter: 36, style: { size: 38, minSize: 28, weight: 700, color: 'rgba(255,255,255,0.75)', maxLines: 2, tracking: 10, lineHeight: 1.3 } });
+  }
+  if (frame.countTo !== undefined) {
+    // Lay out with the final value so the slot does not grow while counting up.
+    kinds.push({ kind: 'count', text: countText(frame.countTo), gapAfter: 28, style: { size: frame.countSuffix ? 190 : 260, minSize: 110, weight: 900, color: '#ffffff', maxLines: 1, lineHeight: 1 } });
+  }
+  if (frame.big) {
+    kinds.push({ kind: 'big', text: frame.big, gapAfter: 44, style: { size: 200, minSize: 104, weight: 900, color: '#ffffff', maxLines: 3, lineHeight: 0.98 } });
+  }
+  if (frame.title) {
+    kinds.push({ kind: 'title', text: frame.title, gapAfter: frame.rows ? 60 : 40, style: { size: frame.rows ? 96 : 84, minSize: 56, weight: 800, color: '#ffffff', maxLines: 3, lineHeight: 1.1 } });
+  }
+  if (frame.caption) {
+    kinds.push({ kind: 'caption', text: frame.caption, gapAfter: 0, style: { size: 48, minSize: 38, weight: 500, color: 'rgba(255,255,255,0.85)', maxLines: 3, lineHeight: 1.3 } });
+  }
 
-  blocks.forEach((block, index) => {
+  const laidOut = kinds.map((item) => ({ ...item, block: layoutBlock(ctx, item.text, item.style) }));
+  const rowsHeight = frame.rows ? frame.rows.length * 110 + 40 : 0;
+  const lastGap = laidOut.at(-1)?.gapAfter ?? 0;
+  const totalHeight = laidOut.reduce((sum, item) => sum + item.block.height + item.gapAfter, 0) - (frame.rows ? 0 : lastGap) + rowsHeight;
+  const top = 180;
+  const bottom = HEIGHT - 180;
+  let y = Math.max(top, top + (bottom - top - totalHeight) / 2);
+
+  laidOut.forEach((item, index) => {
     const delay = 0.1 + index * 0.3;
-    if (block.kind === 'kicker') {
-      drawBlock(ctx, block.text, y, { size: 38, weight: 700, color: 'rgba(255,255,255,0.75)', t, delay, tracking: 10, maxLines: 2 });
-    } else if (block.kind === 'count') {
+    if (item.kind === 'count') {
       const value = (frame.countTo ?? 0) * easeOut((t - delay) / 1.6);
-      const text = `${value.toFixed(frame.countDecimals ?? 0)}${frame.countSuffix ?? ''}`;
-      drawBlock(ctx, text, y, { size: frame.countSuffix ? 190 : 260, weight: 900, color: '#ffffff', t, delay, maxLines: 1 });
-    } else if (block.kind === 'big') {
-      drawBlock(ctx, block.text, y, { size: block.text.length > 12 ? 130 : 200, weight: 900, color: '#ffffff', t, delay, maxLines: 2, lineHeight: 0.95 });
-    } else if (block.kind === 'title') {
-      drawBlock(ctx, block.text, y, { size: frame.rows ? 96 : 84, weight: 800, color: '#ffffff', t, delay, maxLines: 3 });
+      drawBlock(ctx, { ...item.block, lines: [countText(value)] }, y, t, delay);
     } else {
-      drawBlock(ctx, block.text, y, { size: 48, weight: 500, color: 'rgba(255,255,255,0.85)', t, delay, maxLines: 3, lineHeight: 1.25 });
+      drawBlock(ctx, item.block, y, t, delay);
     }
-    y += block.height;
+    y += item.block.height + item.gapAfter;
   });
 
   if (frame.rows) drawRows(ctx, frame.rows, y, t);
