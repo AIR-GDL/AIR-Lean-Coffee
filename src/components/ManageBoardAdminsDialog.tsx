@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { ChevronsUpDown, Crown, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
 import { Board, BoardAdminSummary, User } from '@/types';
 import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -12,9 +13,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import {
   Command,
@@ -124,16 +122,16 @@ export default function ManageBoardAdminsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Shield className="text-primary size-5" />
-            Manage admins
-          </DialogTitle>
-          <DialogDescription>
-            Admins of <span className="text-foreground font-medium">{board.name}</span> can manage
-            settings, topics and other admins.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHeading
+          icon={Shield}
+          title="Manage admins"
+          description={
+            <>
+              Admins of <span className="text-foreground font-medium">{board.name}</span> can manage settings,
+              topics and other admins.
+            </>
+          }
+        />
 
         <div className="flex flex-col gap-6">
           <section aria-labelledby="current-admins-heading" className="flex flex-col gap-2">

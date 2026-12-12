@@ -4,16 +4,14 @@ import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogFooter,
-  DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Plus } from 'lucide-react';
+import { LayoutGrid } from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
 
 interface CreateBoardDialogProps {
   open: boolean;
@@ -53,15 +51,11 @@ export default function CreateBoardDialog({ open, onOpenChange, onCreate }: Crea
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Plus className="h-5 w-5" />
-            Create New Board
-          </DialogTitle>
-          <DialogDescription>
-            Create a new Lean Coffee board. Optionally protect it with a password.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHeading
+          icon={LayoutGrid}
+          title="Create a board"
+          description="Start a new Lean Coffee board. You can protect it with a password."
+        />
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             <div className="space-y-2">

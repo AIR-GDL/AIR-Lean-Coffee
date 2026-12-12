@@ -1,15 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Bug, Lightbulb, Loader2, MessageCircle } from 'lucide-react';
+import { Bug, Lightbulb, Loader2, MessageCircle, MessageSquareHeart } from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -101,10 +99,11 @@ function FeedbackForm({ user, onDone }: { user: FeedbackDialogProps['user']; onD
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
-      <DialogHeader>
-        <DialogTitle>Send feedback</DialogTitle>
-        <DialogDescription>Report a bug, share an idea, or tell us anything.</DialogDescription>
-      </DialogHeader>
+      <DialogHeading
+        icon={MessageSquareHeart}
+        title="Send feedback"
+        description="Report a bug, share an idea, or tell us anything."
+      />
 
       <FieldGroup className="gap-5">
         <Tabs value={type} onValueChange={(value) => setType(value as FeedbackType)}>

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Loader2, ShieldCheck, ShieldMinus, ShieldPlus, X } from 'lucide-react';
+import { Check, Loader2, Pencil, ShieldCheck, ShieldMinus, ShieldPlus, X } from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,12 +10,8 @@ import { Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 
 export interface ParticipantSummary {
   _id: string;
@@ -110,14 +107,15 @@ function EditNameForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-      <DialogHeader>
-        <DialogTitle>{isSelf ? 'Edit your name' : 'Edit participant name'}</DialogTitle>
-        <DialogDescription>
-          {isSelf
+      <DialogHeading
+        icon={Pencil}
+        title={isSelf ? 'Edit your name' : 'Edit participant name'}
+        description={
+          isSelf
             ? 'This is how other participants see you on every board.'
-            : 'The new name shows for this participant on every board.'}
-        </DialogDescription>
-      </DialogHeader>
+            : 'The new name shows for this participant on every board.'
+        }
+      />
 
       <ParticipantIdentity participant={participant} />
 
@@ -185,24 +183,16 @@ export function RoleChangeDialog({
   return (
     <Dialog open={Boolean(participant)} onOpenChange={onOpenChange}>
       <DialogContent className="gap-5 sm:max-w-md">
-        <DialogHeader className="gap-3">
-          <div className="flex items-center gap-3 pr-6">
-            <span
-              className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-lg',
-                isPromotion ? 'bg-primary-blue-light text-primary' : 'bg-destructive/10 text-destructive',
-              )}
-            >
-              <Icon className="size-[18px]" />
-            </span>
-            <DialogTitle className="text-lg">{isPromotion ? 'Make admin' : 'Remove admin access'}</DialogTitle>
-          </div>
-          <DialogDescription>
-            {isPromotion
+        <DialogHeading
+          icon={Icon}
+          tone={isPromotion ? 'default' : 'destructive'}
+          title={isPromotion ? 'Make admin' : 'Remove admin access'}
+          description={
+            isPromotion
               ? 'Admins facilitate the session. You can remove this access at any time.'
-              : 'They stay on the board as a participant and can still propose and vote on topics.'}
-          </DialogDescription>
-        </DialogHeader>
+              : 'They stay on the board as a participant and can still propose and vote on topics.'
+          }
+        />
 
         {participant && <ParticipantIdentity participant={participant} />}
 

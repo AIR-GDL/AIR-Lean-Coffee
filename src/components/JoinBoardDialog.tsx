@@ -4,15 +4,13 @@ import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogFooter,
-  DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Lock } from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
 
 interface JoinBoardDialogProps {
   boardName: string;
@@ -46,15 +44,11 @@ export default function JoinBoardDialog({ boardName, onJoin, onCancel }: JoinBoa
   return (
     <Dialog open onOpenChange={() => onCancel()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Lock className="h-5 w-5" />
-            Join &ldquo;{boardName}&rdquo;
-          </DialogTitle>
-          <DialogDescription>
-            This board is password protected. Enter the password to join.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHeading
+          icon={Lock}
+          title={<>Join &ldquo;{boardName}&rdquo;</>}
+          description="This board is password protected. Enter the password to join."
+        />
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             <div className="space-y-2">

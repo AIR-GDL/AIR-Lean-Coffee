@@ -1,6 +1,13 @@
 'use client';
 
-import { Archive, Link2, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Archive, Link2, Loader2, MessageSquareText, MessagesSquare, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
+import { DialogHeading, DialogSubject } from '@/components/DialogHeading';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+} from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { areSameLinks, getTopicLinks, mergeTopicLinks } from '@/lib/topicLinks';
 import { TopicLinkChips, TopicLinksField } from '@/components/TopicLinks';
@@ -257,7 +264,16 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
       <Modal
         isOpen={showModal}
         onClose={handleCloseModal}
-        title="Topic Details"
+        icon={isDeleteConfirming ? Trash2 : MessageSquareText}
+        tone={isDeleteConfirming ? 'destructive' : 'default'}
+        title={isDeleteConfirming ? 'Delete topic' : 'Topic details'}
+        description={
+          isDeleteConfirming
+            ? 'This removes the topic and its votes for everyone. You can\'t undo this.'
+            : canEdit
+              ? 'Edit the topic while it is still waiting to be discussed.'
+              : 'Topics can only be edited before the discussion starts.'
+        }
       >
         <div className="space-y-4">
           {!isDeleteConfirming ? (
@@ -304,33 +320,32 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
                 </div>
               )}
 
-              <div className="flex gap-3 justify-end pt-4 border-t">
+              <div className="flex justify-end gap-2">
                 {canEdit && (
                   <>
                     <Button
-                      variant="destructive"
+                      variant="ghost"
                       onClick={handleDeleteClick}
-                      className="bg-red-100 text-red-700 hover:bg-red-200 border-0"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive mr-auto"
                     >
+                      <Trash2 />
                       Delete
                     </Button>
                     <Button
                       onClick={handleSave}
                       disabled={!hasChanges || isSaving}
-                      className="bg-primary hover:bg-[#004478] text-white"
                     >
-                      {isSaving ? 'Saving...' : 'Save'}
+                      {isSaving && <Loader2 className="animate-spin" />}
+                      {isSaving ? 'Saving…' : 'Save changes'}
                     </Button>
                   </>
                 )}
               </div>
             </>
           ) : (
-            <div className="space-y-4">
-              <p className="text-foreground font-medium">
-                Really want to delete this topic?
-              </p>
-              <div className="flex gap-3 justify-end pt-4 border-t">
+            <div className="flex flex-col gap-5">
+              <DialogSubject icon={MessagesSquare} label="Topic" value={topic.title} />
+              <div className="flex justify-end gap-2">
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -353,33 +368,26 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
         </div>
       </Modal>
 
-      {/* Archive Confirmation Modal */}
-      <Modal
-        isOpen={showArchiveConfirm}
-        onClose={() => setShowArchiveConfirm(false)}
-        title="Archive Topic"
-      >
-        <div className="space-y-4">
-          <p className="text-muted-foreground">
-            Are you sure you want to archive this topic? It will no longer appear in the Discussed column.
-          </p>
-          <div className="flex gap-3 justify-end pt-4 border-t">
-            <Button
-              variant="outline"
-              onClick={() => setShowArchiveConfirm(false)}
-            >
-              Cancel
+      {/* Archive Confirmation */}
+      <AlertDialog open={showArchiveConfirm} onOpenChange={setShowArchiveConfirm}>
+        <AlertDialogContent className="gap-5 sm:max-w-md">
+          <DialogHeading
+            isAlert
+            icon={Archive}
+            title="Archive topic"
+            description="It leaves the Discussed column and stays available in the discussion history."
+          >
+            <DialogSubject icon={MessagesSquare} label="Topic" value={topic.title} />
+          </DialogHeading>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isArchiving}>Cancel</AlertDialogCancel>
+            <Button onClick={handleArchive} disabled={isArchiving}>
+              {isArchiving ? <Loader2 className="animate-spin" /> : <Archive />}
+              {isArchiving ? 'Archiving…' : 'Archive topic'}
             </Button>
-            <Button
-              onClick={handleArchive}
-              disabled={isArchiving}
-              className="bg-primary hover:bg-[#004478] text-white"
-            >
-              {isArchiving ? 'Archiving...' : 'Archive'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

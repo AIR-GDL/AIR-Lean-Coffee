@@ -26,8 +26,6 @@ import { SearchTrigger } from '@/components/SearchTrigger';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -35,12 +33,11 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { EVENTS } from '@/lib/pusher-client';
+import { MessageSquarePlus, MessagesSquare, Play, Trash2, UserMinus, Users } from 'lucide-react';
+import { DialogHeading, DialogSubject } from './DialogHeading';
 import { triggerTopicEvent } from '@/hooks/usePusherTopics';
 import { triggerTimerEvent } from '@/hooks/usePusherTimer';
 import { triggerUserEvent } from '@/hooks/usePusherUsers';
@@ -1029,6 +1026,14 @@ export default function Board({
     );
   }
 
+  const pendingTopicTitle = pendingTopicMove
+    ? topics.find((topic) => topic._id === pendingTopicMove.topicId)?.title
+    : undefined;
+  const selectedParticipantNames = users
+    .filter((participant) => selectedParticipants.has(participant._id))
+    .map((participant) => participant.name)
+    .join(', ');
+
   const activeExtraSeconds =
     extraTime && extraTime.topicId === timerSettings.currentTopicId ? extraTime.seconds : null;
 
@@ -1117,9 +1122,11 @@ export default function Board({
       {/* Add Topic Modal */}
       <Dialog open={showAddTopicModal} onOpenChange={setShowAddTopicModal}>
         <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Add New Topic</DialogTitle>
-          </DialogHeader>
+          <DialogHeading
+            icon={MessageSquarePlus}
+            title="Add a topic"
+            description="Propose something the group can vote on and discuss."
+          />
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="topic-title">Title *</Label>
@@ -1159,9 +1166,8 @@ export default function Board({
             <Button
               onClick={handleAddTopic}
               disabled={!newTopicTitle.trim() || isSubmitting}
-              className="bg-primary hover:bg-[#004478] text-white"
             >
-              {isSubmitting ? 'Adding...' : 'Add Topic'}
+              {isSubmitting ? 'Adding…' : 'Add topic'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1175,12 +1181,14 @@ export default function Board({
         }
       }}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Start Discussion?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to start discussing this topic?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          <DialogHeading
+            isAlert
+            icon={Play}
+            title="Start the discussion?"
+            description="The timer starts for everyone on the board as soon as you confirm."
+          >
+            {pendingTopicTitle && <DialogSubject icon={MessagesSquare} label="Topic" value={pendingTopicTitle} />}
+          </DialogHeading>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => {
               setShowConfirmDiscussModal(false);
@@ -1188,11 +1196,9 @@ export default function Board({
             }}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmDiscuss}
-              className="bg-primary hover:bg-[#004478]"
-            >
-              Confirm
+            <AlertDialogAction onClick={handleConfirmDiscuss}>
+              <Play />
+              Start discussion
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1249,19 +1255,25 @@ export default function Board({
       {/* Delete Participants Modal */}
       <AlertDialog open={showDeleteParticipantsModal} onOpenChange={setShowDeleteParticipantsModal}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Participants?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete {selectedParticipants.size} participant{selectedParticipants.size !== 1 ? 's' : ''}? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          <DialogHeading
+            isAlert
+            tone="destructive"
+            icon={UserMinus}
+            title={selectedParticipants.size === 1 ? 'Remove participant?' : `Remove ${selectedParticipants.size} participants?`}
+            description="They lose their votes and leave the board. You can't undo this."
+          >
+            {selectedParticipantNames && (
+              <DialogSubject icon={Users} label={selectedParticipants.size === 1 ? 'Participant' : 'Participants'} value={selectedParticipantNames} />
+            )}
+          </DialogHeading>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteParticipants}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-white hover:bg-destructive/90"
             >
-              Delete
+              <Trash2 />
+              Remove
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

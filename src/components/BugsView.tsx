@@ -15,6 +15,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -43,8 +44,6 @@ import { ListSkeleton } from '@/components/ViewSkeletons';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -52,10 +51,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
   Select,
@@ -458,9 +454,11 @@ export default function BugsView({ filters }: BugsViewProps) {
 
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
         <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit feedback</DialogTitle>
-          </DialogHeader>
+          <DialogHeading
+            icon={Pencil}
+            title="Edit feedback"
+            description="Update the details, severity or status of this report."
+          />
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="edit-title">Title</Label>
@@ -521,18 +519,20 @@ export default function BugsView({ filters }: BugsViewProps) {
 
       <AlertDialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete feedback?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes the feedback for everyone. You can't undo this.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          <DialogHeading
+            isAlert
+            tone="destructive"
+            icon={Trash2}
+            title="Delete feedback?"
+            description="This removes the feedback for everyone. You can't undo this."
+          />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleConfirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-white hover:bg-destructive/90"
             >
+              <Trash2 />
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

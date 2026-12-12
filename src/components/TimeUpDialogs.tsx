@@ -18,12 +18,10 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { DialogHeading, DialogSubject } from '@/components/DialogHeading';
 
 const ADD_TIME_PRESETS = [1, 2, 3, 5, 10, 15];
 const MIN_EXTRA_MINUTES = 1;
@@ -54,22 +52,9 @@ function DialogIntro({
   topicTitle?: string;
 }) {
   return (
-    <DialogHeader className="gap-3 text-left">
-      <div className="flex items-center gap-3 pr-6">
-        <span className="bg-primary-blue-light text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
-          <Icon className="size-[18px]" />
-        </span>
-        <DialogTitle className="text-lg">{title}</DialogTitle>
-      </div>
-      <DialogDescription>{description}</DialogDescription>
-      {topicTitle && (
-        <div className="bg-muted/50 flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-          <MessagesSquare className="text-muted-foreground size-4 shrink-0" />
-          <span className="text-muted-foreground shrink-0">Topic</span>
-          <span className="truncate font-medium">{topicTitle}</span>
-        </div>
-      )}
-    </DialogHeader>
+    <DialogHeading icon={Icon} title={title} description={description}>
+      {topicTitle && <DialogSubject icon={MessagesSquare} label="Topic" value={topicTitle} />}
+    </DialogHeading>
   );
 }
 
