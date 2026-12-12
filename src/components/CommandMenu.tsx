@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BarChart3,
@@ -12,6 +12,7 @@ import {
   LogOut,
   MessageSquareHeart,
   MessagesSquare,
+  MessageSquarePlus,
   PanelLeft,
   Plus,
   Settings2,
@@ -31,6 +32,7 @@ import { useSidebar } from '@/components/ui/sidebar';
 import { usePlatformModifier } from '@/hooks/usePlatformModifier';
 import { toast } from '@/lib/toast';
 import { Board } from '@/types';
+import { requestAddTopic, sortBoardsByUsage } from '@/lib/boardUsage';
 
 interface CommandMenuProps {
   open: boolean;
@@ -77,6 +79,14 @@ export function CommandMenu({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open, onOpenChange]);
 
+  // Re-rank on every open so recently used boards come first.
+  const rankedBoards = useMemo(() => (open ? sortBoardsByUsage(boards) : boards), [boards, open]);
+
+  const handleAddTopic = () => {
+    onNavigate?.('board');
+    requestAddTopic();
+  };
+
   const runCommand = (command: () => void) => {
     onOpenChange(false);
     command();
@@ -103,6 +113,38 @@ export function CommandMenu({
 
         {boardSlug && onNavigate && (
           <>
+            <CommandGroup heading="Quick actions">
+              <CommandItem value="add topic new topic propose" onSelect={() => runCommand(handleAddTopic)}>
+                <MessageSquarePlus />
+                Add a topic
+              </CommandItem>
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        )}
+
+        <CommandGroup heading="Boards">
+          {rankedBoards.map((board) => (
+            <CommandItem
+              key={board._id}
+              value={`board ${board.name} ${board.slug}`}
+              onSelect={() => runCommand(() => router.push(`/${board.slug}`))}
+            >
+              <Coffee />
+              <span className="truncate">{board.name}</span>
+              {board.slug === boardSlug && <CommandShortcut>Current</CommandShortcut>}
+            </CommandItem>
+          ))}
+          <CommandItem onSelect={() => runCommand(() => router.push('/'))}>
+            <LayoutGrid />
+            All boards
+          </CommandItem>
+        </CommandGroup>
+
+        <CommandSeparator />
+
+        {boardSlug && onNavigate && (
+          <>
             <CommandGroup heading="This board">
               {BOARD_VIEW_COMMANDS.map(({ view, label, icon: Icon }) => (
                 <CommandItem key={view} onSelect={() => runCommand(() => onNavigate(view))}>
@@ -114,26 +156,6 @@ export function CommandMenu({
             <CommandSeparator />
           </>
         )}
-
-        <CommandGroup heading="Boards">
-          <CommandItem onSelect={() => runCommand(() => router.push('/'))}>
-            <LayoutGrid />
-            All boards
-          </CommandItem>
-          {boards.map((board) => (
-            <CommandItem
-              key={board._id}
-              value={`board ${board.name} ${board.slug}`}
-              onSelect={() => runCommand(() => router.push(`/${board.slug}`))}
-            >
-              <Coffee />
-              <span className="truncate">{board.name}</span>
-              {board.slug === boardSlug && <CommandShortcut>Current</CommandShortcut>}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-
-        <CommandSeparator />
 
         <CommandGroup heading="Actions">
           {onCreateBoard && (

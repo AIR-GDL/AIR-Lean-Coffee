@@ -1,5 +1,6 @@
 'use client';
 
+import { ADD_TOPIC_EVENT, consumeAddTopicRequest } from '@/lib/boardUsage';
 import { getTopicLinks } from '@/lib/topicLinks';
 import { TopicLinksField } from './TopicLinks';
 import { RichTextEditor } from './RichTextEditor';
@@ -106,6 +107,19 @@ export default function Board({
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showAddTopicModal, setShowAddTopicModal] = useState(false);
+
+  // The command menu (⌘K) can ask the board to open Add Topic.
+  useEffect(() => {
+    const handleAddTopicRequest = () => {
+      if (consumeAddTopicRequest()) setShowAddTopicModal(true);
+    };
+    const pendingTimer = window.setTimeout(handleAddTopicRequest, 0);
+    window.addEventListener(ADD_TOPIC_EVENT, handleAddTopicRequest);
+    return () => {
+      window.clearTimeout(pendingTimer);
+      window.removeEventListener(ADD_TOPIC_EVENT, handleAddTopicRequest);
+    };
+  }, []);
   const [showConfirmDiscussModal, setShowConfirmDiscussModal] = useState(false);
   const [showVotingModal, setShowVotingModal] = useState(false);
   const [pendingTopicMove, setPendingTopicMove] = useState<{ topicId: string } | null>(null);

@@ -1,5 +1,6 @@
 'use client';
 
+import { recordBoardVisit } from '@/lib/boardUsage';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { User, Board } from '@/types';
@@ -16,7 +17,8 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useUsers } from '@/hooks/useUsers';
 import { usePresenceChannel } from '@/hooks/usePusher';
 import { EVENTS } from '@/lib/pusher-client';
-import { updateUserRole, fetchBoardBySlug, joinBoard } from '@/lib/api';
+import { updateUserRole, updateUserName, fetchBoardBySlug, joinBoard } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import JoinBoardDialog from '@/components/JoinBoardDialog';
 
 type ViewType = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
@@ -87,6 +89,7 @@ export default function BoardPage() {
       try {
         const boardData = await fetchBoardBySlug(boardSlug);
         setBoard(boardData);
+        recordBoardVisit(boardSlug);
       } catch {
         setBoardError('Board not found');
       } finally {
@@ -200,15 +203,36 @@ export default function BoardPage() {
   const handleRoleChange = useCallback(async (userId: string, newRole: 'admin' | 'user') => {
     try {
       const roles = newRole === 'admin' ? ['admin'] : ['user'];
-      const updatedUser = await updateUserRole(userId, roles);
+      if (!user) return;
+      const updatedUser = await updateUserRole(userId, roles, user.email);
       await mutateUsers();
       if (user && updatedUser.email === user.email) {
         const newUser = { ...user, roles: updatedUser.roles };
         setUser(newUser);
         sessionStorage.setItem('lean-coffee-user', JSON.stringify(newUser));
       }
+      toast.success(newRole === 'admin' ? `${updatedUser.name} is now an admin` : `${updatedUser.name} is no longer an admin`);
     } catch (error) {
       console.error('Failed to update user role:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not change the role');
+    }
+  }, [user, mutateUsers]);
+
+  const handleRenameParticipant = useCallback(async (userId: string, name: string) => {
+    if (!user) return false;
+    try {
+      const updatedUser = await updateUserName(userId, name, user.email);
+      await mutateUsers();
+      if (updatedUser.email === user.email) {
+        const newUser = { ...user, name: updatedUser.name };
+        setUser(newUser);
+        sessionStorage.setItem('lean-coffee-user', JSON.stringify(newUser));
+      }
+      toast.success('Name updated');
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update the name');
+      return false;
     }
   }, [user, mutateUsers]);
 
@@ -287,6 +311,7 @@ export default function BoardPage() {
           onDeleteParticipants={handleDeleteParticipants}
           onlineUsers={onlineUsers}
           onRoleChange={handleRoleChange}
+          onRenameParticipant={handleRenameParticipant}
           currentView={currentView}
           bugFilters={bugFilters}
           onBugFiltersChange={setBugFilters}

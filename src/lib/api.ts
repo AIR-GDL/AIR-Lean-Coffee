@@ -200,10 +200,25 @@ export async function fetchAllUsers(boardId?: string): Promise<User[]> {
 }
 
 // Update user role
-export async function updateUserRole(userId: string, roles: string[]): Promise<User> {
+export async function updateUserName(userId: string, name: string, requestedByEmail: string): Promise<User> {
   const response = await fetch(`/api/users/${userId}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Requested-By-Email': requestedByEmail },
+    body: JSON.stringify({ name }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to update name');
+  }
+
+  return response.json();
+}
+
+export async function updateUserRole(userId: string, roles: string[], requestedByEmail: string): Promise<User> {
+  const response = await fetch(`/api/users/${userId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-By-Email': requestedByEmail },
     body: JSON.stringify({ roles }),
   });
 

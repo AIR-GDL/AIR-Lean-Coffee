@@ -3,6 +3,8 @@ import connectDB from '@/lib/mongodb';
 import User from '@/models/User';
 import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
 
+const MAX_NAME_LENGTH = 60;
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -28,8 +30,42 @@ export async function PATCH(
       );
     }
 
+    // Identity is client-side, so the requester comes from a header and is
+    // checked against the database before any change.
+    const requestedByEmail = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
+    if (!requestedByEmail) {
+      return NextResponse.json({ error: 'X-Requested-By-Email header is required' }, { status: 400 });
+    }
+    const requester = await User.findOne({ email: requestedByEmail });
+    if (!requester) {
+      return NextResponse.json({ error: 'Requester not found' }, { status: 403 });
+    }
+    const isRequesterAdmin = requester.roles?.includes('admin') ?? false;
+    const isSelf = requester._id.equals(user._id);
+
+    if (body.name !== undefined) {
+      if (!isRequesterAdmin && !isSelf) {
+        return NextResponse.json({ error: 'Only admins can rename other participants' }, { status: 403 });
+      }
+      const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
+      if (name.length < 1 || name.length > MAX_NAME_LENGTH) {
+        return NextResponse.json(
+          { error: `Name must be between 1 and ${MAX_NAME_LENGTH} characters` },
+          { status: 400 }
+        );
+      }
+      user.name = name;
+    }
+
     if (body.roles !== undefined) {
-      user.roles = body.roles;
+      if (!isRequesterAdmin) {
+        return NextResponse.json({ error: 'Only admins can change roles' }, { status: 403 });
+      }
+      const roles = Array.isArray(body.roles) ? body.roles.filter((role: unknown) => role === 'admin' || role === 'user') : [];
+      if (roles.length === 0) {
+        return NextResponse.json({ error: 'Roles must include admin or user' }, { status: 400 });
+      }
+      user.roles = roles;
     }
 
     await user.save();

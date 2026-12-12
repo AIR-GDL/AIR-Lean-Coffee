@@ -2,7 +2,9 @@
 
 import * as React from 'react';
 import { useState } from 'react';
-import { Clock, Users, Trash2, ShieldCheck, ShieldMinus, ShieldPlus, Bug, ChevronDown, Search } from 'lucide-react';
+import { Clock, Users, Trash2, ShieldCheck, ShieldMinus, ShieldPlus, Bug, ChevronDown, Search, Pencil } from 'lucide-react';
+import { EditParticipantNameDialog, RoleChangeDialog, getInitials } from '@/components/ParticipantDialogs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { User } from '@/types';
 import {
   Sidebar,
@@ -21,16 +23,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 
 interface TimerSettings {
   durationMinutes: number;
@@ -63,6 +55,7 @@ interface AppSidebarRightProps extends React.ComponentProps<typeof Sidebar> {
   onDeleteParticipants: () => void;
   onlineUsers: Map<string, string>;
   onRoleChange: (userId: string, newRole: 'admin' | 'user') => void;
+  onRenameParticipant: (userId: string, name: string) => Promise<boolean>;
   currentView?: 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
   bugFilters?: BugFilters;
   onBugFiltersChange?: (filters: BugFilters) => void;
@@ -80,28 +73,22 @@ export function AppSidebarRight({
   onDeleteParticipants,
   onlineUsers,
   onRoleChange,
+  onRenameParticipant,
   currentView = 'board',
   bugFilters,
   onBugFiltersChange,
   ...props
 }: AppSidebarRightProps) {
   const isAdmin = user.roles?.includes('admin');
-  const [pendingRoleChange, setPendingRoleChange] = useState<{ userId: string; name: string; newRole: 'admin' | 'user' } | null>(null);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{ participant: Participant; newRole: 'admin' | 'user' } | null>(null);
+  const [renamingParticipant, setRenamingParticipant] = useState<Participant | null>(null);
+  const isSelf = (participant: Participant) => participant.email.toLowerCase() === user.email.toLowerCase();
 
   const capitalizeName = (name: string) => {
     return name
       .split(' ')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
       .join(' ');
-  };
-
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
   };
 
   const isParticipantAdmin = (participant: Participant) => {
@@ -307,7 +294,7 @@ export function AppSidebarRight({
                   {participants.map((participant) => (
                     <div
                       key={participant._id}
-                      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${
+                      className={`group/participant flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent/60 ${
                         isSelectMode
                           ? 'cursor-pointer hover:bg-sidebar-accent'
                           : ''
@@ -331,35 +318,73 @@ export function AppSidebarRight({
                           {getInitials(participant.name)}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="flex-1 truncate">{capitalizeName(participant.name)}</span>
-                      {isParticipantAdmin(participant) && (
-                        <span className="shrink-0" aria-label="Admin">
-                          <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span className="truncate">{capitalizeName(participant.name)}</span>
+                        {isSelf(participant) && <span className="text-muted-foreground shrink-0 text-xs">(you)</span>}
+                        {isParticipantAdmin(participant) && (
+                          <ShieldCheck className="text-primary size-3.5 shrink-0" aria-label="Admin" />
+                        )}
+                      </span>
+                      {!isSelectMode && (
+                        <span className="flex shrink-0 items-center">
+                          <span className="flex size-6 items-center justify-center">
+                            {(isAdmin || isSelf(participant)) && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-muted-foreground hover:text-foreground size-6 opacity-0 group-hover/participant:opacity-100 focus-visible:opacity-100"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setRenamingParticipant(participant);
+                                    }}
+                                    aria-label={`Edit name of ${capitalizeName(participant.name)}`}
+                                  >
+                                    <Pencil className="size-3.5" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side="left">Edit name</TooltipContent>
+                              </Tooltip>
+                            )}
+                          </span>
+                          {isAdmin && (
+                            <span className="flex size-6 items-center justify-center">
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className={`size-6 ${isParticipantAdmin(participant) ? 'text-destructive hover:text-destructive hover:bg-destructive/10' : 'text-primary hover:text-primary hover:bg-primary-blue-light'}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPendingRoleChange({
+                                        participant,
+                                        newRole: isParticipantAdmin(participant) ? 'user' : 'admin',
+                                      });
+                                    }}
+                                    aria-label={isParticipantAdmin(participant) ? 'Remove admin' : 'Make admin'}
+                                  >
+                                    {isParticipantAdmin(participant) ? (
+                                      <ShieldMinus className="size-3.5" />
+                                    ) : (
+                                      <ShieldPlus className="size-3.5" />
+                                    )}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side="left">
+                                  {isParticipantAdmin(participant) ? 'Remove admin' : 'Make admin'}
+                                </TooltipContent>
+                              </Tooltip>
+                            </span>
+                          )}
                         </span>
                       )}
-                      {isAdmin && !isSelectMode && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={`h-5 w-5 shrink-0 ${isParticipantAdmin(participant) ? 'text-red-500 hover:text-red-600 hover:bg-red-50' : 'text-primary hover:text-[#004478] hover:bg-blue-50'}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPendingRoleChange({
-                              userId: participant._id,
-                              name: capitalizeName(participant.name),
-                              newRole: isParticipantAdmin(participant) ? 'user' : 'admin',
-                            });
-                          }}
-                          aria-label={isParticipantAdmin(participant) ? 'Remove admin' : 'Make admin'}
-                        >
-                          {isParticipantAdmin(participant) ? (
-                            <ShieldMinus className="h-3 w-3" />
-                          ) : (
-                            <ShieldPlus className="h-3 w-3" />
-                          )}
-                        </Button>
-                      )}
-                      <Badge variant="secondary" className="bg-[#e6f2f9] text-primary hover:bg-[#e6f2f9] shrink-0 text-xs px-1.5 py-0 h-5">
+                      <Badge
+                        variant="secondary"
+                        className="bg-primary-blue-light text-primary hover:bg-primary-blue-light h-5 min-w-6 shrink-0 justify-center px-1.5 py-0 text-xs tabular-nums"
+                        aria-label={`${participant.votesRemaining} votes remaining`}
+                      >
                         {participant.votesRemaining}
                       </Badge>
                     </div>
@@ -377,34 +402,23 @@ export function AppSidebarRight({
         </div>
       </SidebarFooter>
 
-      <AlertDialog open={!!pendingRoleChange} onOpenChange={(open) => !open && setPendingRoleChange(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {pendingRoleChange?.newRole === 'admin' ? 'Promote to Admin' : 'Remove Admin'}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingRoleChange?.newRole === 'admin'
-                ? `Are you sure you want to promote ${pendingRoleChange?.name} to admin? They will be able to manage discussions, users, and settings.`
-                : `Are you sure you want to remove admin privileges from ${pendingRoleChange?.name}?`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingRoleChange) {
-                  onRoleChange(pendingRoleChange.userId, pendingRoleChange.newRole);
-                  setPendingRoleChange(null);
-                }
-              }}
-              className={pendingRoleChange?.newRole === 'admin' ? 'bg-primary hover:bg-[#004478]' : 'bg-destructive text-destructive-foreground hover:bg-destructive/90'}
-            >
-              {pendingRoleChange?.newRole === 'admin' ? 'Promote' : 'Remove'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <RoleChangeDialog
+        participant={pendingRoleChange?.participant ?? null}
+        newRole={pendingRoleChange?.newRole ?? 'admin'}
+        onOpenChange={(open) => !open && setPendingRoleChange(null)}
+        onConfirm={() => {
+          if (!pendingRoleChange) return;
+          onRoleChange(pendingRoleChange.participant._id, pendingRoleChange.newRole);
+          setPendingRoleChange(null);
+        }}
+      />
+
+      <EditParticipantNameDialog
+        participant={renamingParticipant}
+        isSelf={renamingParticipant ? isSelf(renamingParticipant) : false}
+        onOpenChange={(open) => !open && setRenamingParticipant(null)}
+        onSave={onRenameParticipant}
+      />
     </Sidebar>
   );
 }
