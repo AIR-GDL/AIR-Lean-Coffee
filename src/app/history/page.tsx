@@ -1,5 +1,8 @@
 'use client';
 
+import { getTopicLinks } from '@/lib/topicLinks';
+import { TopicLinkChips } from '@/components/TopicLinks';
+import { RichTextContent } from '@/components/RichTextContent';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Clock, User } from 'lucide-react';
@@ -128,8 +131,9 @@ export default function HistoryPage() {
                         {topic.title}
                       </h3>
                       {topic.description && (
-                        <p className="text-foreground/80 mb-3 whitespace-pre-wrap">{topic.description}</p>
+                        <RichTextContent value={topic.description} className="text-foreground/80 mb-3" />
                       )}
+                      <TopicLinkChips links={getTopicLinks(topic)} className="mb-3" />
                       <Separator className="my-3" />
                       <div className="flex items-center gap-6 text-sm text-muted-foreground">
                         <div className="flex items-center gap-2">

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sanitizeTopicLinks } from '@/lib/topicLinks';
+import { sanitizeTopicHtml } from '@/lib/richText';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
@@ -34,7 +36,7 @@ export async function POST(request: NextRequest) {
     await connectDB();
     
     const body = await request.json();
-    const { title, description, author, boardId } = body;
+    const { title, description, links, author, boardId } = body;
 
     if (!title || !author || !boardId) {
       return NextResponse.json(
@@ -46,7 +48,8 @@ export async function POST(request: NextRequest) {
     const topic = await Topic.create({
       boardId,
       title,
-      description: description || '',
+      description: sanitizeTopicHtml(typeof description === 'string' ? description : ''),
+      links: sanitizeTopicLinks(links),
       author,
       votes: 0,
       status: 'to-discuss',

@@ -35,6 +35,13 @@ type VoteChoice = 'finish' | 'continue';
 /* Shared pieces                                                       */
 /* ------------------------------------------------------------------ */
 
+// Focus the dialog itself instead of its first option, so no option looks
+// preselected when the dialog opens. Tab still moves into the options.
+function focusDialogContent(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement | null)?.focus();
+}
+
 function DialogIntro({
   icon: Icon,
   title,
@@ -217,7 +224,7 @@ export function AdminTimeUpDialog({
 }: AdminTimeUpDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-6 sm:max-w-md">
+      <DialogContent className="gap-6 sm:max-w-md" onOpenAutoFocus={focusDialogContent}>
         {isAddingTime ? (
           <AddTimePanel
             minutes={additionalMinutes}
@@ -455,7 +462,7 @@ export function TopicVoteDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-6 sm:max-w-md">{renderBody()}</DialogContent>
+      <DialogContent className="gap-6 sm:max-w-md" onOpenAutoFocus={focusDialogContent}>{renderBody()}</DialogContent>
     </Dialog>
   );
 }

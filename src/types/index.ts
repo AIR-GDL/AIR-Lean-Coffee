@@ -33,6 +33,7 @@ export interface Topic {
   boardId: string;
   title: string;
   description?: string;
+  links?: string[];
   author: string;
   votes: number;
   votedBy: string[]; // Array of user emails who voted
@@ -77,6 +78,7 @@ export interface CreateUserRequest {
 export interface CreateTopicRequest {
   title: string;
   description?: string;
+  links?: string[];
   author: string;
   boardId: string;
 }
@@ -111,6 +113,7 @@ export interface UpdateTopicRequest {
   status?: 'to-discuss' | 'discussing' | 'discussed';
   title?: string;
   description?: string;
+  links?: string[];
   discussionStartTime?: string | Date;
   discussionDurationMinutes?: number;
   totalTimeDiscussed?: number;

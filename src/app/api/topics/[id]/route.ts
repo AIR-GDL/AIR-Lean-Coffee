@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sanitizeTopicLinks } from '@/lib/topicLinks';
+import { sanitizeTopicHtml } from '@/lib/richText';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 import User from '@/models/User';
@@ -174,9 +176,12 @@ export async function PUT(
     }
 
     // General update
+    const update = { ...body };
+    if (typeof body.description === 'string') update.description = sanitizeTopicHtml(body.description);
+    if (body.links !== undefined) update.links = sanitizeTopicLinks(body.links);
     const topic = await Topic.findByIdAndUpdate(
       id,
-      body,
+      update,
       { new: true, runValidators: true }
     );
 

@@ -1,5 +1,8 @@
 'use client';
 
+import { getTopicLinks } from '@/lib/topicLinks';
+import { TopicLinksField } from './TopicLinks';
+import { RichTextEditor } from './RichTextEditor';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DndContext, DragEndEvent, DragOverlay, pointerWithin, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { User, TimerSettings, ColumnType } from '@/types';
@@ -17,7 +20,6 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { SearchTrigger } from '@/components/SearchTrigger';
 import {
@@ -120,10 +122,12 @@ export default function Board({
 
   const roomId = 'global';
   const isAdmin = user.roles?.includes('admin');
-  const currentTopicTitle = topics.find((topic) => topic._id === timerSettings.currentTopicId)?.title;
+  const currentTopic = topics.find((topic) => topic._id === timerSettings.currentTopicId);
+  const currentTopicTitle = currentTopic?.title;
   
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDescription, setNewTopicDescription] = useState('');
+  const [newTopicLinks, setNewTopicLinks] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Track if timer has been restored to avoid infinite loops
@@ -457,6 +461,7 @@ export default function Board({
       const newTopic = await createTopic({
         title: newTopicTitle.trim(),
         description: newTopicDescription.trim(),
+        links: newTopicLinks,
         author: user.name,
         boardId: boardId || '',
       });
@@ -467,6 +472,7 @@ export default function Board({
       await mutate(); // Refresh topics
       setNewTopicTitle('');
       setNewTopicDescription('');
+      setNewTopicLinks([]);
       setShowAddTopicModal(false);
     } catch (error) {
       console.error('Failed to create topic:', error);
@@ -1009,31 +1015,14 @@ export default function Board({
 
       {/* Timer Display */}
       {timerSettings.isRunning && timerSettings.remainingSeconds !== null && (
-        <div className="flex-shrink-0 w-full px-4 py-4 bg-background border-b">
-          <div className="space-y-4">
-            <Timer
-              remainingSeconds={timerSettings.remainingSeconds}
-              onTimeUp={handleTimerComplete}
-              onFinishEarly={handleFinishEarly}
-            />
-            {/* Active Topic Display */}
-            {timerSettings.currentTopicId && (() => {
-              const currentTopic = topics.find(t => t._id === timerSettings.currentTopicId);
-              return currentTopic ? (
-                <div className="bg-card rounded-xl shadow-sm p-6 border">
-                  <div className="flex items-start gap-4 min-w-0">
-                    <div className="flex-1 min-w-0">
-                      <h2 className="text-2xl font-bold text-foreground mb-3 truncate break-words">{currentTopic.title}</h2>
-                      {currentTopic.description && (
-                        <p className="text-muted-foreground whitespace-pre-wrap break-words line-clamp-3">{currentTopic.description}</p>
-                      )}
-                      <p className="text-sm text-muted-foreground mt-3 truncate">by {currentTopic.author}</p>
-                    </div>
-                  </div>
-                </div>
-              ) : null;
-            })()}
-          </div>
+        <div className="flex-shrink-0 w-full px-4 pt-4 bg-background">
+          <Timer
+            remainingSeconds={timerSettings.remainingSeconds}
+            totalSeconds={timerSettings.durationMinutes * 60}
+            topic={currentTopic ? { title: currentTopic.title, description: currentTopic.description, author: currentTopic.author, links: getTopicLinks(currentTopic) } : undefined}
+            onTimeUp={handleTimerComplete}
+            onFinishEarly={handleFinishEarly}
+          />
         </div>
       )}
 
@@ -1097,7 +1086,7 @@ export default function Board({
 
       {/* Add Topic Modal */}
       <Dialog open={showAddTopicModal} onOpenChange={setShowAddTopicModal}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Add New Topic</DialogTitle>
           </DialogHeader>
@@ -1114,15 +1103,18 @@ export default function Board({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="topic-description">Description</Label>
-              <Textarea
+              <Label id="topic-description-label" htmlFor="topic-description">Description</Label>
+              <RichTextEditor
                 id="topic-description"
+                aria-labelledby="topic-description-label"
                 value={newTopicDescription}
-                onChange={(e) => setNewTopicDescription(e.target.value)}
-                placeholder="Add additional details (optional)"
-                rows={4}
-                className="resize-none"
+                onChange={setNewTopicDescription}
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="topic-links">Links</Label>
+              <TopicLinksField id="topic-links" links={newTopicLinks} onChange={setNewTopicLinks} />
             </div>
           </div>
           <DialogFooter>

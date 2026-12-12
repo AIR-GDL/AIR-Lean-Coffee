@@ -4,6 +4,7 @@ export interface ITopic extends Document {
   boardId: mongoose.Types.ObjectId;
   title: string;
   description?: string;
+  links: string[]; // External links for the topic (http/https only)
   author: string;
   votes: number;
   votedBy: string[]; // Array of user emails who voted
@@ -35,6 +36,10 @@ const TopicSchema = new Schema<ITopic>({
   description: {
     type: String,
     required: false,
+  },
+  links: {
+    type: [String],
+    default: [],
   },
   author: {
     type: String,

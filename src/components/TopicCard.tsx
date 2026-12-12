@@ -1,5 +1,12 @@
 'use client';
 
+import { Link2 } from 'lucide-react';
+import { areSameLinks, getTopicLinks } from '@/lib/topicLinks';
+import { TopicLinkChips, TopicLinksField } from '@/components/TopicLinks';
+import { toPlainText } from '@/lib/richText';
+import { RichTextContent } from '@/components/RichTextContent';
+import { RichTextEditor } from '@/components/RichTextEditor';
+import { LinkifiedText } from '@/components/LinkifiedText';
 import { useState, useEffect } from 'react';
 import { Topic, User } from '@/types';
 import { useSortable } from '@dnd-kit/sortable';
@@ -12,7 +19,6 @@ import ArchiveIcon from './icons/ArchiveIcon';
 import Modal from './Modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 
 interface TopicCardProps {
@@ -32,7 +38,7 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleteConfirming, setIsDeleteConfirming] = useState(false);
   const [deleteCountdown, setDeleteCountdown] = useState(5);
-  const [hasChanges, setHasChanges] = useState(false);
+  const [editedLinks, setEditedLinks] = useState<string[]>(topic.links ?? []);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
 
@@ -72,19 +78,17 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
     setShowModal(true);
     setEditedTitle(topic.title);
     setEditedDescription(topic.description || '');
-    setHasChanges(false);
+    setEditedLinks(topic.links ?? []);
     setIsDeleteConfirming(false);
     setDeleteCountdown(5);
   };
 
   const handleTitleChange = (value: string) => {
     setEditedTitle(value);
-    setHasChanges(value !== topic.title || editedDescription !== (topic.description || ''));
   };
 
   const handleDescriptionChange = (value: string) => {
     setEditedDescription(value);
-    setHasChanges(editedTitle !== topic.title || value !== (topic.description || ''));
   };
 
   const handleSave = async () => {
@@ -94,10 +98,11 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
     try {
       await updateTopic(topic._id, { 
         title: editedTitle.trim(),
-        description: editedDescription.trim()
+        description: editedDescription.trim(),
+        links: editedLinks,
       });
       setShowModal(false);
-      setHasChanges(false);
+      setEditedLinks(topic.links ?? []);
       if (onUpdate) onUpdate();
     } catch (error) {
       console.error('Failed to update topic:', error);
@@ -111,7 +116,7 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
     setShowModal(false);
     setEditedTitle(topic.title);
     setEditedDescription(topic.description || '');
-    setHasChanges(false);
+    setEditedLinks(topic.links ?? []);
     setIsDeleteConfirming(false);
     setDeleteCountdown(5);
   };
@@ -148,6 +153,11 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
 
   const hasUserVoted = topic.votedBy.includes(user.email);
   const canEdit = topic.status === 'to-discuss';
+  const hasChanges =
+    editedTitle !== topic.title ||
+    editedDescription !== (topic.description || '') ||
+    !areSameLinks(editedLinks, topic.links ?? []);
+  const cardLinks = getTopicLinks(topic);
 
   return (
     <>
@@ -168,11 +178,17 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
             </h3>
             {topic.description && (
               <p className="text-xs text-muted-foreground line-clamp-2 break-words">
-                {topic.description}
+                <LinkifiedText text={toPlainText(topic.description)} />
               </p>
             )}
-            <p className="text-xs text-muted-foreground mt-1">
-              by {topic.author}
+            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-2">
+              <span className="truncate">by {topic.author}</span>
+              {cardLinks.length > 0 && (
+                <span className="inline-flex shrink-0 items-center gap-0.5" aria-label={`${cardLinks.length} links`}>
+                  <Link2 className="size-3" />
+                  {cardLinks.length}
+                </span>
+              )}
             </p>
           </div>
           
@@ -275,17 +291,34 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="edit-description">Description</Label>
-                <Textarea
-                  id="edit-description"
-                  value={editedDescription}
-                  onChange={(e) => handleDescriptionChange(e.target.value)}
-                  rows={4}
-                  placeholder="Description (optional)"
-                  disabled={!canEdit}
-                  className="resize-none"
-                />
+                <Label id="edit-description-label" htmlFor="edit-description">Description</Label>
+                {canEdit ? (
+                  <RichTextEditor
+                    id="edit-description"
+                    aria-labelledby="edit-description-label"
+                    value={editedDescription}
+                    onChange={handleDescriptionChange}
+                  />
+                ) : topic.description ? (
+                  <RichTextContent
+                    value={topic.description}
+                    className="bg-muted/40 max-h-80 overflow-y-auto rounded-md border px-3 py-2"
+                  />
+                ) : (
+                  <p className="text-muted-foreground text-sm">No description.</p>
+                )}
               </div>
+
+              {(canEdit || cardLinks.length > 0) && (
+                <div className="space-y-2">
+                  <Label htmlFor="edit-links">Links</Label>
+                  {canEdit ? (
+                    <TopicLinksField id="edit-links" links={editedLinks} onChange={setEditedLinks} />
+                  ) : (
+                    <TopicLinkChips links={cardLinks} />
+                  )}
+                </div>
+              )}
 
               <div className="flex gap-3 justify-end pt-4 border-t">
                 {canEdit && (
