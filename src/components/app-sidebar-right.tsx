@@ -118,10 +118,10 @@ export function AppSidebarRight({
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="overflow-x-hidden">
+      <SidebarContent className="overflow-hidden">
         {currentView !== 'bugs' && (
           <>
-            <SidebarGroup>
+            <SidebarGroup className="shrink-0">
               <SidebarGroupLabel className="flex items-center gap-2">
                 <Badge className="bg-primary hover:bg-primary text-white text-xs px-1.5 py-0 h-5">
                   {user.votesRemaining}
@@ -144,9 +144,9 @@ export function AppSidebarRight({
               </SidebarGroupContent>
             </SidebarGroup>
 
-            <SidebarSeparator />
+            <SidebarSeparator className="shrink-0" />
 
-            <SidebarGroup>
+            <SidebarGroup className="shrink-0">
               <SidebarGroupLabel className="flex items-center gap-2">
                 <Clock className="h-4 w-4" />
                 Discussion Duration
@@ -181,7 +181,7 @@ export function AppSidebarRight({
               </SidebarGroupContent>
             </SidebarGroup>
 
-            <SidebarSeparator />
+            <SidebarSeparator className="shrink-0" />
           </>
         )}
 
