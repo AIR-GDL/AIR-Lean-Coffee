@@ -2,6 +2,13 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [4.1.0] - 12 Dec 2026
+
+### Added
+- Wrapped settings for admins: seconds per slide and music on by default
+- A generated soundtrack for Wrapped, with a mute button
+- Download Wrapped as a PNG summary card or as a vertical video with music, made in your browser
+
 ## [4.0.0] - 12 Dec 2026
 
 ### Breaking Changes
