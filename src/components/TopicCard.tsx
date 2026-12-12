@@ -1,6 +1,7 @@
 'use client';
 
-import { Link2 } from 'lucide-react';
+import { Archive, Link2, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { areSameLinks, getTopicLinks, mergeTopicLinks } from '@/lib/topicLinks';
 import { TopicLinkChips, TopicLinksField } from '@/components/TopicLinks';
 import { toPlainText } from '@/lib/richText';
@@ -13,9 +14,6 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { updateTopic } from '@/lib/api';
 import { triggerHistoryEvent } from '@/hooks/usePusherHistory';
-import ThumbUpIcon from './icons/ThumbUpIcon';
-import ThumbDownIcon from './icons/ThumbDownIcon';
-import ArchiveIcon from './icons/ArchiveIcon';
 import Modal from './Modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -172,21 +170,21 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
         {...attributes}
         {...(isDraggable ? listeners : {})}
         onClick={handleCardClick}
-        className={`bg-card rounded-lg shadow-sm p-3 border hover:shadow-md transition-shadow overflow-hidden ${
-          isDraggable ? 'cursor-grab active:cursor-grabbing hover:cursor-pointer' : 'cursor-pointer'
-        } ${isDragging ? 'z-50' : ''}`}
+        className={cn(
+          'group/card bg-card hover:border-foreground/20 relative overflow-hidden rounded-lg border p-3 transition-colors',
+          isDraggable ? 'cursor-grab active:cursor-grabbing hover:cursor-pointer' : 'cursor-pointer',
+          isDragging && 'z-50 shadow-lg',
+        )}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-foreground mb-1 truncate break-words text-sm">
-              {topic.title}
-            </h3>
+        <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h3 className="text-foreground truncate text-sm font-semibold">{topic.title}</h3>
             {topic.description && (
-              <p className="text-xs text-muted-foreground line-clamp-2 break-words">
+              <p className="text-muted-foreground line-clamp-2 text-xs break-words">
                 <LinkifiedText text={toPlainText(topic.description)} />
               </p>
             )}
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-2">
+            <p className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
               <span className="truncate">by {topic.author}</span>
               {cardLinks.length > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-0.5" aria-label={`${cardLinks.length} links`}>
@@ -196,81 +194,61 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
               )}
             </p>
           </div>
-          
-          {/* Vote Button - "to-discuss" */}
+
           {topic.status === 'to-discuss' && (
             <button
+              type="button"
               onClick={handleVoteClick}
               disabled={!canVote && !hasUserVoted}
-              className={`flex items-center justify-center w-8 h-8 shrink-0 rounded-full font-semibold text-xs transition-all duration-300 group ${
-                topic.votes > 0 || hasUserVoted
-                  ? 'cursor-pointer'
-                  : canVote
-                  ? 'bg-muted text-muted-foreground hover:text-white cursor-pointer'
-                  : 'bg-muted text-muted-foreground/50 cursor-not-allowed'
-              }`}
-              style={
-                topic.votes > 0
-                  ? { backgroundColor: '#005596', color: 'white' }
-                  : hasUserVoted
-                  ? { backgroundColor: '#005596', color: 'white' }
-                  : {}
-              }
-              onMouseEnter={(e) => {
-                if ((canVote && !hasUserVoted) || hasUserVoted) {
-                  if (hasUserVoted) {
-                    e.currentTarget.style.backgroundColor = '#dc2626';
-                    e.currentTarget.style.color = 'white';
-                  } else {
-                    e.currentTarget.style.backgroundColor = '#005596';
-                    e.currentTarget.style.color = 'white';
-                  }
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (topic.votes > 0) {
-                  e.currentTarget.style.backgroundColor = '#005596';
-                  e.currentTarget.style.color = 'white';
-                } else if (hasUserVoted) {
-                  e.currentTarget.style.backgroundColor = '#005596';
-                  e.currentTarget.style.color = 'white';
-                } else if (canVote && !hasUserVoted) {
-                  e.currentTarget.style.backgroundColor = '';
-                  e.currentTarget.style.color = '';
-                }
-              }}
+              aria-label={hasUserVoted ? `Remove your vote, ${topic.votes} votes` : `Vote, ${topic.votes} votes`}
               title={hasUserVoted ? 'Click to remove your vote' : 'Click to vote'}
+              className={cn(
+                'group/vote flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors',
+                hasUserVoted
+                  ? 'bg-primary text-primary-foreground hover:bg-destructive'
+                  : topic.votes > 0
+                    ? 'bg-primary-blue-light text-primary'
+                    : 'bg-muted text-muted-foreground',
+                !hasUserVoted && canVote && 'hover:bg-primary hover:text-primary-foreground',
+                !hasUserVoted && !canVote && 'cursor-not-allowed opacity-50',
+              )}
             >
-              <span className="group-hover:hidden transition-opacity duration-300">{topic.votes}</span>
-              <span className="hidden group-hover:flex items-center justify-center transition-opacity duration-300">
-                {hasUserVoted ? (
-                  <ThumbDownIcon size={14} filled={true} />
-                ) : (
-                  <ThumbUpIcon size={14} filled={false} />
-                )}
-              </span>
+              {hasUserVoted || canVote ? (
+                <>
+                  <span className="group-hover/vote:hidden">{topic.votes}</span>
+                  <span className="hidden group-hover/vote:inline">
+                    {hasUserVoted ? <ThumbsDown className="size-3.5" /> : <ThumbsUp className="size-3.5" />}
+                  </span>
+                </>
+              ) : (
+                topic.votes
+              )}
             </button>
           )}
-          
-          {/* Archive Button - "discussed" */}
+
           {topic.status === 'discussed' && !topic.archived && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setShowArchiveConfirm(true);
               }}
-              className="flex items-center justify-center w-7 h-7 shrink-0 rounded-full text-muted-foreground hover:text-white transition-all duration-300 bg-muted hover:bg-primary cursor-pointer"
+              aria-label="Archive topic"
               title="Archive topic"
+              className="bg-muted text-muted-foreground hover:bg-primary hover:text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full transition-colors"
             >
-              <ArchiveIcon size={14} />
+              <Archive className="size-3.5" />
             </button>
           )}
-          
-          {topic.status !== 'to-discuss' && topic.status !== 'discussed' && topic.votes > 0 && (
-            <div className="flex items-center gap-1 px-2 py-1 shrink-0 rounded-full bg-muted text-muted-foreground font-semibold text-xs">
-              <ThumbUpIcon size={14} />
-              <span>{topic.votes}</span>
-            </div>
+
+          {topic.status === 'discussing' && topic.votes > 0 && (
+            <span
+              className="bg-primary-blue-light text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
+              aria-label={`${topic.votes} ${topic.votes === 1 ? 'vote' : 'votes'}`}
+              title={`${topic.votes} ${topic.votes === 1 ? 'vote' : 'votes'}`}
+            >
+              {topic.votes}
+            </span>
           )}
         </div>
       </div>
