@@ -38,6 +38,11 @@ interface RichTextEditorProps {
   disabled?: boolean;
   className?: string;
   'aria-labelledby'?: string;
+  /**
+   * Called with bare links (link text equal to its URL) found in the content.
+   * Returns the links the caller took; those are removed from the text.
+   */
+  onExtractLinks?: (links: string[]) => string[];
 }
 
 type EditorMode = 'rich' | 'markdown';
@@ -262,6 +267,68 @@ function Toolbar({
   );
 }
 
+const PLAIN_URL_PATTERN = /(?:^|(?<=\s))((?:https?:\/\/|www\.)[^\s<>"']+)/gi;
+
+function linkIdentity(value: string) {
+  return value
+    .trim()
+    .replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+
+/**
+ * Removes links whose visible text is the URL itself and hands them to
+ * `extract`. Links with their own text, such as "[docs](https://...)", stay
+ * in the description. Returns true when the content changed.
+ */
+function moveBareLinks(
+  editor: Editor,
+  extract?: (links: string[]) => string[],
+  { includeUnfinished = false }: { includeUnfinished?: boolean } = {},
+) {
+  if (!extract) return false;
+  const found: { from: number; to: number; href: string }[] = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) return;
+    const link = node.marks.find((mark) => mark.type.name === 'link');
+    if (link) {
+      const href = typeof link.attrs.href === 'string' ? link.attrs.href : '';
+      if (!href || href.startsWith('mailto:')) return;
+      if (linkIdentity(node.text) !== linkIdentity(href)) return;
+      found.push({ from: pos, to: pos + node.nodeSize, href });
+      return;
+    }
+    // Plain-text URLs count once they are finished: followed by a space, or
+    // anywhere when the editor loses focus.
+    for (const match of node.text.matchAll(PLAIN_URL_PATTERN)) {
+      const url = match[1].replace(/[.,;:!?)\]]+$/, '');
+      const end = (match.index ?? 0) + match[1].length;
+      const isFinished = end < node.text.length || includeUnfinished;
+      if (!isFinished) continue;
+      const start = pos + (match.index ?? 0);
+      found.push({ from: start, to: start + url.length, href: url });
+    }
+  });
+  if (found.length === 0) return false;
+
+  const accepted = new Set(extract(found.map((item) => item.href)));
+  const ranges = found.filter((item) => accepted.has(item.href));
+  if (ranges.length === 0) return false;
+
+  const { tr, doc } = editor.state;
+  for (const range of [...ranges].reverse()) {
+    // Drop one neighbouring space so "read  and" does not keep a double gap.
+    const before = range.from > 0 ? doc.textBetween(range.from - 1, range.from) : '';
+    const after = range.to < doc.content.size ? doc.textBetween(range.to, range.to + 1) : '';
+    const to = before === ' ' && after === ' ' ? range.to + 1 : range.to;
+    tr.delete(range.from, to);
+  }
+  editor.view.dispatch(tr);
+  return true;
+}
+
 export function RichTextEditor({
   id,
   value,
@@ -270,10 +337,18 @@ export function RichTextEditor({
   disabled = false,
   className,
   'aria-labelledby': ariaLabelledBy,
+  onExtractLinks,
 }: RichTextEditorProps) {
   const [mode, setMode] = useState<EditorMode>('rich');
   const [markdownDraft, setMarkdownDraft] = useState('');
   const editorRef = useRef<Editor | null>(null);
+  const modeRef = useRef<EditorMode>('rich');
+  const extractLinksRef = useRef(onExtractLinks);
+
+  useEffect(() => {
+    modeRef.current = mode;
+    extractLinksRef.current = onExtractLinks;
+  });
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -313,7 +388,14 @@ export function RichTextEditor({
         return true;
       },
     },
+    onBlur: ({ editor: current }) => {
+      if (modeRef.current === 'rich') {
+        moveBareLinks(current, extractLinksRef.current, { includeUnfinished: true });
+      }
+    },
     onUpdate: ({ editor: current }) => {
+      // Moving links out dispatches another update, which reports the change.
+      if (modeRef.current === 'rich' && moveBareLinks(current, extractLinksRef.current)) return;
       const html = current.getHTML();
       onChange(isEmptyRichText(html) ? '' : html);
     },
@@ -327,6 +409,8 @@ export function RichTextEditor({
     if (!editor || nextMode === mode) return;
     if (nextMode === 'markdown') setMarkdownDraft(editor.getMarkdown());
     setMode(nextMode);
+    // Links typed in Markdown stay put while editing and move on the way back.
+    if (nextMode === 'rich') moveBareLinks(editor, onExtractLinks);
   };
 
   const handleMarkdownChange = (markdown: string) => {

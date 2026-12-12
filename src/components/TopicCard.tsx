@@ -1,7 +1,7 @@
 'use client';
 
 import { Link2 } from 'lucide-react';
-import { areSameLinks, getTopicLinks } from '@/lib/topicLinks';
+import { areSameLinks, getTopicLinks, mergeTopicLinks } from '@/lib/topicLinks';
 import { TopicLinkChips, TopicLinksField } from '@/components/TopicLinks';
 import { toPlainText } from '@/lib/richText';
 import { RichTextContent } from '@/components/RichTextContent';
@@ -39,6 +39,11 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
   const [isDeleteConfirming, setIsDeleteConfirming] = useState(false);
   const [deleteCountdown, setDeleteCountdown] = useState(5);
   const [editedLinks, setEditedLinks] = useState<string[]>(topic.links ?? []);
+  const handleExtractLinks = (links: string[]) => {
+    const { links: merged, accepted } = mergeTopicLinks(editedLinks, links);
+    setEditedLinks(merged);
+    return accepted;
+  };
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
 
@@ -298,6 +303,7 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
                     aria-labelledby="edit-description-label"
                     value={editedDescription}
                     onChange={handleDescriptionChange}
+                    onExtractLinks={handleExtractLinks}
                   />
                 ) : topic.description ? (
                   <RichTextContent

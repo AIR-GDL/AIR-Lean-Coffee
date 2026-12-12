@@ -1,7 +1,7 @@
 'use client';
 
 import { ADD_TOPIC_EVENT, consumeAddTopicRequest } from '@/lib/boardUsage';
-import { getTopicLinks } from '@/lib/topicLinks';
+import { getTopicLinks, mergeTopicLinks } from '@/lib/topicLinks';
 import { TopicLinksField } from './TopicLinks';
 import { RichTextEditor } from './RichTextEditor';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -145,6 +145,11 @@ export default function Board({
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDescription, setNewTopicDescription] = useState('');
   const [newTopicLinks, setNewTopicLinks] = useState<string[]>([]);
+  const handleExtractNewTopicLinks = (links: string[]) => {
+    const { links: merged, accepted } = mergeTopicLinks(newTopicLinks, links);
+    setNewTopicLinks(merged);
+    return accepted;
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Track if timer has been restored to avoid infinite loops
@@ -1134,6 +1139,7 @@ export default function Board({
                 aria-labelledby="topic-description-label"
                 value={newTopicDescription}
                 onChange={setNewTopicDescription}
+                onExtractLinks={handleExtractNewTopicLinks}
               />
             </div>
 

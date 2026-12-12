@@ -61,3 +61,25 @@ export function formatLinkLabel(link: string): string {
 export function areSameLinks(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((link, index) => link === b[index]);
 }
+
+/**
+ * Adds links to a list, skipping duplicates and stopping at the limit.
+ * `accepted` lists the inputs that were taken or already present, in the
+ * caller's original spelling, so they can be removed from the description.
+ */
+export function mergeTopicLinks(current: string[], incoming: string[]) {
+  const links = [...current];
+  const accepted: string[] = [];
+  for (const raw of incoming) {
+    const link = normalizeTopicLink(raw);
+    if (!link) continue;
+    if (links.includes(link)) {
+      accepted.push(raw);
+      continue;
+    }
+    if (links.length >= MAX_TOPIC_LINKS) continue;
+    links.push(link);
+    accepted.push(raw);
+  }
+  return { links, accepted };
+}
