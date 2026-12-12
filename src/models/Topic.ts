@@ -20,6 +20,10 @@ export interface ITopic extends Document {
     neutral: number;
     favor: number;
   }; // Final voting results when timer expires
+  wikiCollectionId?: mongoose.Types.ObjectId | null; // Wiki collection the topic is filed under
+  wikiNotes?: string; // Sanitized HTML with outcomes and takeaways for the wiki
+  wikiUpdatedAt?: Date;
+  wikiUpdatedBy?: string;
 }
 
 const TopicSchema = new Schema<ITopic>({
@@ -92,6 +96,22 @@ const TopicSchema = new Schema<ITopic>({
       type: Number,
       default: 0,
     },
+  },
+  wikiCollectionId: {
+    type: Schema.Types.ObjectId,
+    ref: 'WikiCollection',
+    default: null,
+    index: true,
+  },
+  wikiNotes: {
+    type: String,
+    default: '',
+  },
+  wikiUpdatedAt: {
+    type: Date,
+  },
+  wikiUpdatedBy: {
+    type: String,
   },
 });
 

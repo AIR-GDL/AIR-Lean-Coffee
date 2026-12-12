@@ -9,6 +9,7 @@ import BoardComponent from '@/components/Board';
 import HistoryView from '@/components/HistoryView';
 import BugsView from '@/components/BugsView';
 import ReportsView from '@/components/ReportsView';
+import WikiView from '@/components/WikiView';
 import ChangelogView from '@/components/ChangelogView';
 import { SidebarInset } from '@/components/ui/sidebar';
 import { AppShell } from '@/components/AppShell';
@@ -23,7 +24,7 @@ import JoinBoardDialog from '@/components/JoinBoardDialog';
 import { AdminWelcomeDialog } from '@/components/AdminWelcomeDialog';
 import { useLastKnownRole, writeLastKnownRole } from '@/lib/adminAnnouncement';
 
-type ViewType = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
+type ViewType = 'board' | 'history' | 'wiki' | 'bugs' | 'reports' | 'changelog';
 
 interface TimerSettings {
   durationMinutes: number;
@@ -362,6 +363,7 @@ export default function BoardPage() {
             />
           )}
           {currentView === 'history' && <HistoryView boardId={board?._id} />}
+          {currentView === 'wiki' && <WikiView boardSlug={boardSlug} userEmail={(sessionUser ?? user).email} />}
           {currentView === 'reports' && <ReportsView boardSlug={boardSlug} userEmail={(sessionUser ?? user).email} />}
           {currentView === 'bugs' && <BugsView filters={bugFilters} />}
           {currentView === 'changelog' && <ChangelogView />}

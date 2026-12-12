@@ -49,6 +49,10 @@ export interface Topic {
     neutral: number;
     favor: number;
   }; // Final voting results when timer expires
+  wikiCollectionId?: string | null;
+  wikiNotes?: string;
+  wikiUpdatedAt?: string;
+  wikiUpdatedBy?: string;
 }
 
 // Client-side types
@@ -218,4 +222,41 @@ export interface BoardReport {
   longest: BoardReportTopic[];
   topWords: { word: string; count: number }[];
   topDomains: { domain: string; count: number }[];
+}
+
+// Wiki ------------------------------------------------------------------------
+
+export type WikiCollectionColor = 'blue' | 'amber' | 'emerald' | 'rose' | 'violet' | 'cyan' | 'slate';
+
+export interface WikiCollection {
+  _id: string;
+  name: string;
+  description: string;
+  color: WikiCollectionColor;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WikiPage {
+  _id: string;
+  title: string;
+  description: string;
+  links: string[];
+  author: string;
+  votes: number;
+  createdAt: string;
+  discussedAt: string | null;
+  totalTimeDiscussed: number;
+  collectionId: string | null;
+  notes: string;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface WikiResponse {
+  boardName: string;
+  canManageCollections: boolean;
+  collections: WikiCollection[];
+  pages: WikiPage[];
 }

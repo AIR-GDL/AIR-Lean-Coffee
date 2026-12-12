@@ -60,7 +60,7 @@ interface AppSidebarRightProps extends React.ComponentProps<typeof Sidebar> {
   onlineUsers: Map<string, string>;
   onRoleChange: (userId: string, newRole: 'admin' | 'user') => void;
   onRenameParticipant: (userId: string, name: string) => Promise<boolean>;
-  currentView?: 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
+  currentView?: 'board' | 'history' | 'wiki' | 'bugs' | 'reports' | 'changelog';
   bugFilters?: BugFilters;
   onBugFiltersChange?: (filters: BugFilters) => void;
 }

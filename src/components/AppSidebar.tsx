@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import {
   BarChart3,
+  BookOpen,
   Coffee,
   FileText,
   History,
@@ -33,7 +34,7 @@ import { toast } from '@/lib/toast';
 import { requestOpenWrapped } from '@/lib/wrappedEvents';
 import { Board, User } from '@/types';
 
-export type AppView = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
+export type AppView = 'board' | 'history' | 'wiki' | 'bugs' | 'reports' | 'changelog';
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   user: Pick<User, 'name' | 'email'>;
@@ -52,6 +53,7 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 const BOARD_VIEWS: { view: AppView; label: string; icon: LucideIcon }[] = [
   { view: 'board', label: 'Board', icon: Coffee },
   { view: 'history', label: 'Discussion history', icon: History },
+  { view: 'wiki', label: 'Wiki', icon: BookOpen },
   { view: 'reports', label: 'Reports', icon: BarChart3 },
 ];
 

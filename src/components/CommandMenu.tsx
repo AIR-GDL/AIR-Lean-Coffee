@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BarChart3,
+  BookOpen,
   Coffee,
   FileText,
   History,
@@ -51,6 +52,7 @@ interface CommandMenuProps {
 const BOARD_VIEW_COMMANDS: { view: AppView; label: string; icon: typeof Coffee }[] = [
   { view: 'board', label: 'Board', icon: Coffee },
   { view: 'history', label: 'Discussion history', icon: History },
+  { view: 'wiki', label: 'Wiki', icon: BookOpen },
   { view: 'reports', label: 'Reports', icon: BarChart3 },
   { view: 'changelog', label: 'Changelog', icon: FileText },
   { view: 'bugs', label: 'Feedback history', icon: MessagesSquare },

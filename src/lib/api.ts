@@ -1,4 +1,4 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse, BoardReport, BoardReportRange } from '@/types';
+import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse, BoardReport, BoardReportRange, WikiCollection, WikiPage, WikiResponse } from '@/types';
 
 // User API calls
 export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
@@ -359,4 +359,61 @@ export async function fetchBoardReport(slug: string, range: BoardReportRange, re
     throw new Error(error.error || 'Failed to load the report');
   }
   return response.json();
+}
+
+// Wiki API calls
+
+async function wikiRequest<T>(url: string, requestedByEmail: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-By-Email': requestedByEmail, ...init?.headers },
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Wiki request failed');
+  }
+  return response.json();
+}
+
+export function fetchWiki(slug: string, requestedByEmail: string) {
+  return wikiRequest<WikiResponse>(`/api/boards/${encodeURIComponent(slug)}/wiki`, requestedByEmail);
+}
+
+export function createWikiCollection(slug: string, data: { name: string; description?: string; color?: string }, requestedByEmail: string) {
+  return wikiRequest<WikiCollection>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections`, requestedByEmail, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateWikiCollection(
+  slug: string,
+  collectionId: string,
+  data: { name?: string; description?: string; color?: string },
+  requestedByEmail: string,
+) {
+  return wikiRequest<WikiCollection>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections/${collectionId}`, requestedByEmail, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteWikiCollection(slug: string, collectionId: string, requestedByEmail: string) {
+  return wikiRequest<{ deleted: boolean }>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections/${collectionId}`, requestedByEmail, {
+    method: 'DELETE',
+  });
+}
+
+export function updateWikiPage(
+  slug: string,
+  topicId: string,
+  data: { collectionId?: string | null; notes?: string },
+  requestedByEmail: string,
+) {
+  return wikiRequest<Pick<WikiPage, 'collectionId' | 'notes' | 'updatedAt' | 'updatedBy'>>(
+    `/api/boards/${encodeURIComponent(slug)}/wiki/pages/${topicId}`,
+    requestedByEmail,
+    { method: 'PATCH', body: JSON.stringify(data) },
+  );
 }
