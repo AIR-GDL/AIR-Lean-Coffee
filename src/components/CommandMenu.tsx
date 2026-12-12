@@ -16,6 +16,7 @@ import {
   PanelLeft,
   Plus,
   Settings2,
+  Sparkles,
 } from 'lucide-react';
 import type { AppView } from '@/components/AppSidebar';
 import {
@@ -33,6 +34,7 @@ import { usePlatformModifier } from '@/hooks/usePlatformModifier';
 import { toast } from '@/lib/toast';
 import { Board } from '@/types';
 import { requestAddTopic, sortBoardsByUsage } from '@/lib/boardUsage';
+import { requestOpenWrapped } from '@/lib/wrappedEvents';
 
 interface CommandMenuProps {
   open: boolean;
@@ -117,6 +119,10 @@ export function CommandMenu({
               <CommandItem value="add topic new topic propose" onSelect={() => runCommand(handleAddTopic)}>
                 <MessageSquarePlus />
                 Add a topic
+              </CommandItem>
+              <CommandItem value="wrapped recap year month stats" onSelect={() => runCommand(requestOpenWrapped)}>
+                <Sparkles />
+                Open Wrapped
               </CommandItem>
             </CommandGroup>
             <CommandSeparator />

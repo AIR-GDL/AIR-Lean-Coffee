@@ -12,6 +12,7 @@ import {
   MessagesSquare,
   Plus,
   Share2,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -29,6 +30,7 @@ import {
 import { SidebarBoardSwitcher } from '@/components/SidebarBoardSwitcher';
 import { SidebarUserMenu } from '@/components/SidebarUserMenu';
 import { toast } from '@/lib/toast';
+import { requestOpenWrapped } from '@/lib/wrappedEvents';
 import { Board, User } from '@/types';
 
 export type AppView = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
@@ -110,6 +112,15 @@ export function AppSidebar({
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="Wrapped" onClick={requestOpenWrapped}>
+                  <Sparkles className="text-amber-500" />
+                  <span>Wrapped</span>
+                  <span className="ml-auto rounded-full bg-gradient-to-r from-amber-400 via-pink-500 to-sky-500 px-1.5 py-px text-[10px] font-semibold text-white group-data-[collapsible=icon]:hidden">
+                    New
+                  </span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroup>
         ) : (

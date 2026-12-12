@@ -120,3 +120,60 @@ export interface UpdateTopicRequest {
   archived?: boolean;
   finalVotes?: VoteCount;
 }
+
+// Wrapped (period recap) ------------------------------------------------------
+
+export interface WrappedPerson {
+  name: string;
+  count: number;
+}
+
+export interface WrappedTopicRef {
+  title: string;
+  author: string;
+  /** Votes for "most voted", seconds for "longest discussion". */
+  value: number;
+}
+
+export interface WrappedBoardStats {
+  topicsProposed: number;
+  topicsDiscussed: number;
+  secondsDiscussed: number;
+  votesCast: number;
+  participants: number;
+  topProposer: WrappedPerson | null;
+  topVoter: WrappedPerson | null;
+  mostVotedTopic: WrappedTopicRef | null;
+  longestDiscussion: WrappedTopicRef | null;
+  /** Busiest month in a yearly recap, busiest weekday in a monthly one. */
+  busiest: { label: string; count: number } | null;
+  topWords: { word: string; count: number }[];
+  topDomain: { domain: string; count: number } | null;
+  leaderboard: WrappedPerson[];
+}
+
+export interface WrappedPersona {
+  title: string;
+  description: string;
+}
+
+export interface WrappedPersonalStats {
+  name: string;
+  topicsProposed: number;
+  votesCast: number;
+  votesReceived: number;
+  topicsDiscussed: number;
+  secondsOnTopics: number;
+  bestTopic: WrappedTopicRef | null;
+  /** 1-based rank among proposers, or null without topics. */
+  rank: number | null;
+  totalProposers: number;
+  persona: WrappedPersona;
+}
+
+export interface WrappedResponse {
+  boardName: string;
+  period: { year: number; month: number | null; label: string };
+  board: WrappedBoardStats;
+  me: WrappedPersonalStats;
+}

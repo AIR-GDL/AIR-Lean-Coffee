@@ -1,0 +1,183 @@
+import type {
+  WrappedBoardStats,
+  WrappedPersona,
+  WrappedPerson,
+  WrappedPersonalStats,
+  WrappedTopicRef,
+} from '@/types';
+import { getTopicLinks } from '@/lib/topicLinks';
+
+export interface WrappedTopic {
+  title: string;
+  description?: string;
+  links?: string[];
+  author: string;
+  votes: number;
+  votedBy: string[];
+  createdAt: Date;
+  discussedAt?: Date | null;
+  totalTimeDiscussed?: number;
+}
+
+export interface WrappedPeriod {
+  year: number;
+  /** 1 to 12, or null for the whole year. */
+  month: number | null;
+}
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// English and Spanish filler words left out of "top words".
+const STOP_WORDS = new Set(
+  (
+    'a an and are as at be by de del el en es for from how in is it la las los no of on or para por que ' +
+    'se the to un una uno with y what why como con lo al su sus mas más new nuevo test vs we our you your this that'
+  ).split(' '),
+);
+
+export function getPeriodRange({ year, month }: WrappedPeriod) {
+  const start = new Date(Date.UTC(year, month ? month - 1 : 0, 1));
+  const end = month ? new Date(Date.UTC(year, month, 1)) : new Date(Date.UTC(year + 1, 0, 1));
+  return { start, end };
+}
+
+export function getPeriodLabel({ year, month }: WrappedPeriod) {
+  return month ? `${MONTHS[month - 1]} ${year}` : String(year);
+}
+
+const inRange = (date: Date | null | undefined, start: Date, end: Date) =>
+  Boolean(date) && (date as Date) >= start && (date as Date) < end;
+
+const normalizeName = (name: string) => name.trim().toLowerCase();
+
+function topEntries(counts: Map<string, number>, limit: number): WrappedPerson[] {
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([name, count]) => ({ name, count }));
+}
+
+function increment(map: Map<string, number>, key: string, by = 1) {
+  map.set(key, (map.get(key) ?? 0) + by);
+}
+
+function pickPersona(stats: Omit<WrappedPersonalStats, 'persona'>): WrappedPersona {
+  const { topicsProposed, votesCast, votesReceived, secondsOnTopics, rank } = stats;
+  if (topicsProposed === 0 && votesCast === 0) {
+    return { title: 'The Quiet Observer', description: 'You listened more than you spoke. Next round is yours.' };
+  }
+  if (rank === 1 && topicsProposed >= 3) {
+    return { title: 'The Idea Machine', description: 'Nobody brought more topics to the table than you.' };
+  }
+  if (topicsProposed > 0 && votesReceived >= topicsProposed * 3) {
+    return { title: 'The Crowd Favorite', description: 'When you propose something, people show up to vote.' };
+  }
+  if (secondsOnTopics >= 30 * 60) {
+    return { title: 'The Storyteller', description: 'Your topics kept the room talking long after the timer.' };
+  }
+  if (votesCast >= Math.max(3, topicsProposed * 2)) {
+    return { title: 'The Kingmaker', description: 'Your votes decided what the group talked about.' };
+  }
+  return { title: 'The Curious Mind', description: 'You kept the conversation moving with fresh questions.' };
+}
+
+export function buildWrapped(
+  topics: WrappedTopic[],
+  period: WrappedPeriod,
+  me: { name: string; email: string },
+  nameByEmail: Map<string, string>,
+): { board: WrappedBoardStats; me: WrappedPersonalStats } {
+  const { start, end } = getPeriodRange(period);
+  const proposed = topics.filter((topic) => inRange(topic.createdAt, start, end));
+  const discussed = topics.filter((topic) => inRange(topic.discussedAt, start, end));
+
+  const proposerCounts = new Map<string, number>();
+  const voterCounts = new Map<string, number>();
+  const busiestCounts = new Map<string, number>();
+  const wordCounts = new Map<string, number>();
+  const domainCounts = new Map<string, number>();
+  const people = new Set<string>();
+
+  for (const topic of proposed) {
+    const author = topic.author.trim();
+    increment(proposerCounts, author);
+    people.add(normalizeName(author));
+
+    for (const email of topic.votedBy ?? []) {
+      const voter = nameByEmail.get(email.toLowerCase()) ?? email.split('@')[0];
+      increment(voterCounts, voter);
+      people.add(normalizeName(voter));
+    }
+
+    const created = new Date(topic.createdAt);
+    increment(busiestCounts, period.month ? WEEKDAYS[created.getUTCDay()] : MONTHS[created.getUTCMonth()]);
+
+    for (const raw of topic.title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
+      if (raw.length < 3 || STOP_WORDS.has(raw) || /^\d+$/.test(raw)) continue;
+      increment(wordCounts, raw);
+    }
+
+    for (const link of getTopicLinks(topic)) {
+      try {
+        increment(domainCounts, new URL(link).hostname.replace(/^www\./, ''));
+      } catch {
+        // Links are validated on save; skip anything unexpected.
+      }
+    }
+  }
+
+  const secondsDiscussed = discussed.reduce((sum, topic) => sum + (topic.totalTimeDiscussed ?? 0), 0);
+  const toRef = (topic: WrappedTopic, value: number): WrappedTopicRef => ({
+    title: topic.title,
+    author: topic.author,
+    value,
+  });
+  const mostVoted = [...proposed].sort((a, b) => b.votes - a.votes)[0];
+  const longest = [...discussed].sort((a, b) => (b.totalTimeDiscussed ?? 0) - (a.totalTimeDiscussed ?? 0))[0];
+  const [busiest] = topEntries(busiestCounts, 1);
+  const [topDomain] = topEntries(domainCounts, 1);
+  const leaderboard = topEntries(proposerCounts, 5);
+
+  const board: WrappedBoardStats = {
+    topicsProposed: proposed.length,
+    topicsDiscussed: discussed.length,
+    secondsDiscussed,
+    votesCast: proposed.reduce((sum, topic) => sum + (topic.votedBy?.length ?? 0), 0),
+    participants: people.size,
+    topProposer: leaderboard[0] ?? null,
+    topVoter: topEntries(voterCounts, 1)[0] ?? null,
+    mostVotedTopic: mostVoted && mostVoted.votes > 0 ? toRef(mostVoted, mostVoted.votes) : null,
+    longestDiscussion:
+      longest && (longest.totalTimeDiscussed ?? 0) > 0 ? toRef(longest, longest.totalTimeDiscussed ?? 0) : null,
+    busiest: busiest ? { label: busiest.name, count: busiest.count } : null,
+    topWords: topEntries(wordCounts, 8).map(({ name, count }) => ({ word: name, count })),
+    topDomain: topDomain ? { domain: topDomain.name, count: topDomain.count } : null,
+    leaderboard,
+  };
+
+  const myName = normalizeName(me.name);
+  const myEmail = me.email.toLowerCase();
+  const mine = proposed.filter((topic) => normalizeName(topic.author) === myName);
+  const myDiscussed = discussed.filter((topic) => normalizeName(topic.author) === myName);
+  const bestTopic = [...mine].sort((a, b) => b.votes - a.votes)[0];
+  const ranking = topEntries(proposerCounts, Number.MAX_SAFE_INTEGER);
+  const rankIndex = ranking.findIndex((entry) => normalizeName(entry.name) === myName);
+
+  const personal: Omit<WrappedPersonalStats, 'persona'> = {
+    name: me.name,
+    topicsProposed: mine.length,
+    votesCast: proposed.filter((topic) => topic.votedBy?.some((email) => email.toLowerCase() === myEmail)).length,
+    votesReceived: mine.reduce((sum, topic) => sum + topic.votes, 0),
+    topicsDiscussed: myDiscussed.length,
+    secondsOnTopics: myDiscussed.reduce((sum, topic) => sum + (topic.totalTimeDiscussed ?? 0), 0),
+    bestTopic: bestTopic ? toRef(bestTopic, bestTopic.votes) : null,
+    rank: rankIndex >= 0 ? rankIndex + 1 : null,
+    totalProposers: ranking.length,
+  };
+
+  return { board, me: { ...personal, persona: pickPersona(personal) } };
+}

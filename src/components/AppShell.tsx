@@ -6,6 +6,8 @@ import { CommandMenu } from '@/components/CommandMenu';
 import { FeedbackDialog } from '@/components/FeedbackDialog';
 import { SettingsDialog } from '@/components/SettingsDialog';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { WrappedExperience } from '@/components/wrapped/WrappedExperience';
+import { OPEN_WRAPPED_EVENT } from '@/lib/wrappedEvents';
 import { fetchUserBoards } from '@/lib/api';
 import { Board, User } from '@/types';
 
@@ -50,6 +52,7 @@ export function AppShell({
   const [isCommandMenuOpen, setIsCommandMenuOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isWrappedOpen, setIsWrappedOpen] = useState(false);
   const shouldFetchBoards = boards === undefined;
   const isAdmin = Boolean(user.roles?.includes('admin'));
   const shellBoards = boards ?? fetchedBoards;
@@ -61,6 +64,14 @@ export function AppShell({
       .catch((error) => console.error('Failed to load boards for the app shell:', error));
   }, [shouldFetchBoards, user.email]);
 
+  useEffect(() => {
+    if (!boardSlug) return;
+    const handleOpenWrapped = () => setIsWrappedOpen(true);
+    window.addEventListener(OPEN_WRAPPED_EVENT, handleOpenWrapped);
+    return () => window.removeEventListener(OPEN_WRAPPED_EVENT, handleOpenWrapped);
+  }, [boardSlug]);
+
+  const closeWrapped = useCallback(() => setIsWrappedOpen(false), []);
   const openCommandMenu = useCallback(() => setIsCommandMenuOpen(true), []);
   const openFeedback = useCallback(() => setIsFeedbackOpen(true), []);
   const openSettings = useCallback(() => {
@@ -102,6 +113,15 @@ export function AppShell({
         />
       </SidebarProvider>
       <FeedbackDialog open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen} user={user} />
+      {boardSlug && (
+        <WrappedExperience
+          open={isWrappedOpen}
+          onClose={closeWrapped}
+          boardSlug={boardSlug}
+          boardName={boardName}
+          userEmail={user.email}
+        />
+      )}
       {isAdmin && (
         <SettingsDialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen} user={user} />
       )}

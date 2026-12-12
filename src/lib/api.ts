@@ -1,4 +1,4 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings } from '@/types';
+import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse } from '@/types';
 
 // User API calls
 export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
@@ -329,5 +329,22 @@ export async function fetchDiscussionHistory(boardId: string): Promise<Topic[]> 
     throw new Error(error.error || 'Failed to fetch history');
   }
 
+  return response.json();
+}
+
+export async function fetchBoardWrapped(
+  slug: string,
+  period: { year: number; month: number | null },
+  requestedByEmail: string,
+): Promise<WrappedResponse> {
+  const params = new URLSearchParams({ year: String(period.year) });
+  if (period.month) params.set('month', String(period.month));
+  const response = await fetch(`/api/boards/${encodeURIComponent(slug)}/wrapped?${params}`, {
+    headers: { 'X-Requested-By-Email': requestedByEmail },
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Failed to load the recap');
+  }
   return response.json();
 }
