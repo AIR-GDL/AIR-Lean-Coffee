@@ -128,6 +128,9 @@ export default function Board({
   const [timerExpired, setTimerExpired] = useState(false);
   const [voteCount, setVoteCount] = useState({ against: 0, neutral: 0, favor: 0 });
   const [additionalMinutes, setAdditionalMinutes] = useState(5);
+  // Length of the current extra-time window, so the timer bar restarts full
+  // after time is added instead of measuring against the original duration.
+  const [extraTime, setExtraTime] = useState<{ topicId: string; seconds: number } | null>(null);
   const [showAdminTimerChoice, setShowAdminTimerChoice] = useState(false);
   const [voteResults, setVoteResults] = useState<{ finish: string[]; continue: string[] }>({ finish: [], continue: [] });
   const [isVotingActive, setIsVotingActive] = useState(false);
@@ -216,6 +219,7 @@ export default function Board({
     },
     onTimeAdded: (data) => {
       // Sync added time across all clients
+      setExtraTime({ topicId: data.topicId, seconds: data.additionalSeconds });
       setTimerSettings({
         ...timerSettings,
         isRunning: true,
@@ -852,7 +856,10 @@ export default function Board({
   const handleAddTimeConfirm = () => {
     const newStartTime = Date.now();
     const additionalSeconds = additionalMinutes * 60;
-    
+    if (timerSettings.currentTopicId) {
+      setExtraTime({ topicId: timerSettings.currentTopicId, seconds: additionalSeconds });
+    }
+
     // Update local timer
     setTimerSettings({
       ...timerSettings,
@@ -1017,6 +1024,9 @@ export default function Board({
     );
   }
 
+  const activeExtraSeconds =
+    extraTime && extraTime.topicId === timerSettings.currentTopicId ? extraTime.seconds : null;
+
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
       {/* Header with Sidebar Trigger */}
@@ -1032,7 +1042,8 @@ export default function Board({
         <div className="flex-shrink-0 w-full px-4 pt-4 bg-background">
           <Timer
             remainingSeconds={timerSettings.remainingSeconds}
-            totalSeconds={timerSettings.durationMinutes * 60}
+            totalSeconds={activeExtraSeconds ?? timerSettings.durationMinutes * 60}
+            isExtraTime={activeExtraSeconds !== null}
             topic={currentTopic ? { title: currentTopic.title, description: currentTopic.description, author: currentTopic.author, links: getTopicLinks(currentTopic) } : undefined}
             onTimeUp={handleTimerComplete}
             onFinishEarly={handleFinishEarly}

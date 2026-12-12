@@ -2,12 +2,13 @@
 
 import { TopicLinkChips } from '@/components/TopicLinks';
 import { useEffect, useRef, useState } from 'react';
-import { Square } from 'lucide-react';
+import { Square, TimerReset } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { cn } from '@/lib/utils';
 import { playTimeUpChime } from '@/lib/sounds';
 import { toPlainText } from '@/lib/richText';
+import { getInitials } from '@/components/ParticipantDialogs';
 
 interface TimerTopic {
   title: string;
@@ -22,6 +23,7 @@ interface TimerProps {
   topic?: TimerTopic;
   onTimeUp: () => void;
   onFinishEarly?: () => void;
+  isExtraTime?: boolean;
 }
 
 const WARNING_SECONDS = 60;
@@ -33,7 +35,14 @@ function formatTime(totalSeconds: number) {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-export default function Timer({ remainingSeconds, totalSeconds, topic, onTimeUp, onFinishEarly }: TimerProps) {
+export default function Timer({
+  remainingSeconds,
+  totalSeconds,
+  topic,
+  onTimeUp,
+  onFinishEarly,
+  isExtraTime = false,
+}: TimerProps) {
   const [timeLeft, setTimeLeft] = useState(remainingSeconds);
   // Only chime when this countdown ran down live, not when the page loads
   // with an already expired timer.
@@ -74,59 +83,95 @@ export default function Timer({ remainingSeconds, totalSeconds, topic, onTimeUp,
 
   const toneText = isCritical ? 'text-destructive' : isWarning ? 'text-amber-600' : 'text-primary';
   const toneFill = isCritical ? 'bg-destructive' : isWarning ? 'bg-amber-500' : 'bg-primary';
+  const toneSoft = isCritical
+    ? 'bg-destructive/10 text-destructive'
+    : isWarning
+      ? 'bg-amber-500/10 text-amber-700'
+      : 'bg-primary-blue-light text-primary';
   const statusLabel = isCritical ? 'Wrapping up' : isWarning ? 'Last minute' : 'Discussing now';
+  const totalLabel = isExtraTime ? `of ${formatTime(safeTotal)} extra` : `of ${formatTime(safeTotal)}`;
 
   return (
-    <section
-      aria-label="Current discussion"
-      className="bg-card overflow-hidden rounded-xl border shadow-sm"
-    >
-      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:gap-8">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className={cn('flex items-center gap-2 text-xs font-medium tracking-wide uppercase', toneText)}>
-            <span className="relative flex size-2">
-              <span className={cn('absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:hidden', toneFill)} />
-              <span className={cn('relative inline-flex size-2 rounded-full', toneFill)} />
-            </span>
-            {statusLabel}
-          </span>
-          {topic && (
-            <>
-              <h2 className="truncate text-xl font-semibold tracking-tight">{topic.title}</h2>
-              {topic.description && (
-                <p className="text-muted-foreground line-clamp-2 text-sm break-words whitespace-pre-wrap">
-                  <LinkifiedText text={toPlainText(topic.description)} />
-                </p>
-              )}
-              {topic.links && topic.links.length > 0 && <TopicLinkChips links={topic.links} className="pt-1" />}
-              {topic.author && <p className="text-muted-foreground text-xs">by {topic.author}</p>}
-            </>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-4 sm:flex-col sm:items-end sm:gap-2">
-          <div className="flex items-baseline gap-2">
+    <section aria-label="Current discussion" className="bg-card overflow-hidden rounded-xl border shadow-sm">
+      <div className="flex flex-col gap-4 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
             <span
-              role="timer"
-              aria-live="off"
-              className={cn('text-5xl font-semibold tracking-tight tabular-nums transition-colors', toneText)}
+              className={cn(
+                'inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                toneSoft,
+              )}
             >
-              {formatTime(timeLeft)}
+              <span className="relative flex size-2">
+                <span
+                  className={cn(
+                    'absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:hidden',
+                    toneFill,
+                  )}
+                />
+                <span className={cn('relative inline-flex size-2 rounded-full', toneFill)} />
+              </span>
+              {statusLabel}
             </span>
-            <span className="text-muted-foreground text-sm tabular-nums">/ {formatTime(safeTotal)}</span>
+            {isExtraTime && (
+              <span className="text-muted-foreground bg-muted inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium">
+                <TimerReset className="size-3" />
+                Extra time
+              </span>
+            )}
           </div>
           {onFinishEarly && (
-            <Button variant="outline" size="sm" onClick={onFinishEarly} className="ml-auto sm:ml-0">
-              <Square className="size-3.5 fill-current" />
+            <Button variant="outline" size="sm" onClick={onFinishEarly}>
+              <Square className="size-3 fill-current" />
               Finish early
             </Button>
           )}
         </div>
+
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-8">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            {topic && (
+              <>
+                <h2 className="truncate text-xl font-semibold tracking-tight">{topic.title}</h2>
+                {topic.description && (
+                  <p className="text-muted-foreground line-clamp-2 text-sm break-words whitespace-pre-wrap">
+                    <LinkifiedText text={toPlainText(topic.description)} />
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0.5">
+            <span
+              role="timer"
+              aria-live="off"
+              className={cn('text-5xl leading-none font-semibold tracking-tight tabular-nums transition-colors', toneText)}
+            >
+              {formatTime(timeLeft)}
+            </span>
+            <span className="text-muted-foreground text-xs tabular-nums">{totalLabel}</span>
+          </div>
+        </div>
+
+        {topic && ((topic.links && topic.links.length > 0) || topic.author) && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
+            {topic.links && topic.links.length > 0 ? <TopicLinkChips links={topic.links} /> : <span />}
+            {topic.author && (
+              <span className="text-muted-foreground flex items-center gap-2 text-xs">
+                <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full text-[10px] font-semibold">
+                  {getInitials(topic.author)}
+                </span>
+                {topic.author}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      <div aria-hidden="true" className="bg-muted h-1 w-full">
+      <div aria-hidden="true" className="bg-muted h-1.5 w-full">
         <div
-          className={cn('h-full transition-[width,background-color] duration-1000 ease-linear', toneFill)}
+          className={cn('h-full rounded-r-full transition-[width,background-color] duration-1000 ease-linear', toneFill)}
           style={{ width: `${progress}%` }}
         />
       </div>

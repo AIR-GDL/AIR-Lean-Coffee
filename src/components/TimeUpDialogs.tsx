@@ -8,6 +8,7 @@ import {
   CircleCheck,
   Hourglass,
   MessagesSquare,
+  Minus,
   Plus,
   Vote,
   type LucideIcon,
@@ -22,10 +23,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
 
-const ADD_TIME_PRESETS = [2, 5, 10, 15];
+const ADD_TIME_PRESETS = [1, 2, 3, 5, 10, 15];
 const MIN_EXTRA_MINUTES = 1;
 const MAX_EXTRA_MINUTES = 20;
 
@@ -116,6 +116,13 @@ function ActionOption({
   );
 }
 
+function formatEndTime(minutes: number) {
+  return new Date(Date.now() + minutes * 60_000).toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 function AddTimePanel({
   minutes,
   onMinutesChange,
@@ -129,52 +136,85 @@ function AddTimePanel({
   onConfirm: () => void;
   topicTitle?: string;
 }) {
+  const clamp = (value: number) => Math.min(MAX_EXTRA_MINUTES, Math.max(MIN_EXTRA_MINUTES, value));
+
   return (
     <>
       <DialogIntro
         icon={Hourglass}
         title="Add more time"
-        description="Keep the conversation going for a few more minutes."
+        description="Pick how much longer the group keeps talking."
         topicTitle={topicTitle}
       />
 
-      <div className="flex flex-col items-center gap-5 py-2">
-        <output aria-live="polite" className="flex items-baseline gap-1.5">
-          <span className="text-primary text-4xl font-semibold tracking-tight tabular-nums">+{minutes}</span>
-          <span className="text-muted-foreground text-sm font-medium">{minutes === 1 ? 'minute' : 'minutes'}</span>
-        </output>
+      <div className="flex flex-col gap-4">
+        <fieldset className="grid grid-cols-3 gap-2">
+          <legend className="sr-only">Extra minutes</legend>
+          {ADD_TIME_PRESETS.map((preset) => {
+            const isSelected = preset === minutes;
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onMinutesChange(preset)}
+                className={cn(
+                  'focus-visible:ring-ring/50 flex flex-col items-center justify-center rounded-xl border py-3 transition-all outline-none focus-visible:ring-2',
+                  isSelected
+                    ? 'border-primary bg-primary-blue-light text-primary shadow-sm'
+                    : 'bg-background hover:border-foreground/20 hover:bg-muted/50',
+                )}
+              >
+                <span className="text-2xl font-semibold tracking-tight tabular-nums">{preset}</span>
+                <span className={cn('text-xs', isSelected ? 'text-primary/80' : 'text-muted-foreground')}>min</span>
+              </button>
+            );
+          })}
+        </fieldset>
 
-        <div className="flex w-full flex-col gap-2">
-          <Slider
-            min={MIN_EXTRA_MINUTES}
-            max={MAX_EXTRA_MINUTES}
-            step={1}
-            value={[minutes]}
-            onValueChange={(value) => onMinutesChange(value[0])}
-            aria-label="Extra minutes"
-          />
-          <div className="text-muted-foreground flex justify-between text-xs tabular-nums">
-            <span>{MIN_EXTRA_MINUTES} min</span>
-            <span>{MAX_EXTRA_MINUTES} min</span>
+        <div className="bg-muted/40 flex items-center justify-between gap-3 rounded-xl border px-3 py-2">
+          <div className="flex flex-col">
+            <span className="text-sm font-medium">Custom</span>
+            <span className="text-muted-foreground text-xs">
+              {MIN_EXTRA_MINUTES} to {MAX_EXTRA_MINUTES} minutes
+            </span>
+          </div>
+          <div className="bg-background flex items-center rounded-lg border">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-r-none"
+              onClick={() => onMinutesChange(clamp(minutes - 1))}
+              disabled={minutes <= MIN_EXTRA_MINUTES}
+              aria-label="One minute less"
+            >
+              <Minus className="size-3.5" />
+            </Button>
+            <output aria-live="polite" className="w-12 text-center text-sm font-semibold tabular-nums">
+              {minutes} min
+            </output>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-l-none"
+              onClick={() => onMinutesChange(clamp(minutes + 1))}
+              disabled={minutes >= MAX_EXTRA_MINUTES}
+              aria-label="One minute more"
+            >
+              <Plus className="size-3.5" />
+            </Button>
           </div>
         </div>
 
-        <fieldset className="flex flex-wrap justify-center gap-2">
-          <legend className="sr-only">Quick picks</legend>
-          {ADD_TIME_PRESETS.map((preset) => (
-            <Button
-              key={preset}
-              type="button"
-              size="sm"
-              variant={preset === minutes ? 'default' : 'outline'}
-              className="rounded-full tabular-nums"
-              aria-pressed={preset === minutes}
-              onClick={() => onMinutesChange(preset)}
-            >
-              {preset} min
-            </Button>
-          ))}
-        </fieldset>
+        <p className="text-muted-foreground flex items-center gap-2 text-sm">
+          <AlarmClock className="size-4 shrink-0" />
+          <span>
+            The discussion will end around{' '}
+            <span className="text-foreground font-medium tabular-nums">{formatEndTime(minutes)}</span>
+          </span>
+        </p>
       </div>
 
       <DialogFooter className="gap-2 sm:justify-between">
@@ -184,7 +224,7 @@ function AddTimePanel({
         </Button>
         <Button onClick={onConfirm}>
           <Plus />
-          Add {minutes} min and continue
+          Add {minutes} {minutes === 1 ? 'minute' : 'minutes'}
         </Button>
       </DialogFooter>
     </>

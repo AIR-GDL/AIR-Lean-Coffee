@@ -2,9 +2,17 @@
 
 import * as React from 'react';
 import { useState } from 'react';
-import { Clock, Users, Trash2, ShieldCheck, ShieldMinus, ShieldPlus, Bug, ChevronDown, Search, Pencil } from 'lucide-react';
+import { Clock, Users, Trash2, ShieldCheck, ShieldMinus, ShieldPlus, Bug, Search, Pencil, MoreVertical } from 'lucide-react';
 import { EditParticipantNameDialog, RoleChangeDialog, getInitials } from '@/components/ParticipantDialogs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { User } from '@/types';
 import {
   Sidebar,
@@ -48,11 +56,7 @@ interface AppSidebarRightProps extends React.ComponentProps<typeof Sidebar> {
   timerSettings: TimerSettings;
   onTimerChange: (minutes: number) => void;
   participants: Participant[];
-  selectedParticipants: Set<string>;
-  isSelectMode: boolean;
-  onToggleSelectMode: () => void;
-  onToggleParticipantSelection: (userId: string) => void;
-  onDeleteParticipants: () => void;
+  onRequestDeleteParticipant: (userId: string) => void;
   onlineUsers: Map<string, string>;
   onRoleChange: (userId: string, newRole: 'admin' | 'user') => void;
   onRenameParticipant: (userId: string, name: string) => Promise<boolean>;
@@ -66,11 +70,7 @@ export function AppSidebarRight({
   timerSettings,
   onTimerChange,
   participants,
-  selectedParticipants,
-  isSelectMode,
-  onToggleSelectMode,
-  onToggleParticipantSelection,
-  onDeleteParticipants,
+  onRequestDeleteParticipant,
   onlineUsers,
   onRoleChange,
   onRenameParticipant,
@@ -94,6 +94,15 @@ export function AppSidebarRight({
   const isParticipantAdmin = (participant: Participant) => {
     return participant.roles?.includes('admin');
   };
+
+  // Admins first, then online before offline, then alphabetical.
+  const sortedParticipants = [...participants].sort((a, b) => {
+    const adminDiff = Number(Boolean(isParticipantAdmin(b))) - Number(Boolean(isParticipantAdmin(a)));
+    if (adminDiff !== 0) return adminDiff;
+    const onlineDiff = Number(onlineUsers.has(b.email)) - Number(onlineUsers.has(a.email));
+    if (onlineDiff !== 0) return onlineDiff;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
 
   return (
     <Sidebar
@@ -261,134 +270,126 @@ export function AppSidebarRight({
           </SidebarGroup>
         ) : (
           <SidebarGroup className="flex-1 min-h-0 flex flex-col">
-            <SidebarGroupLabel className="flex items-center justify-between shrink-0">
-              <span className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
-                Participants ({participants.length})
+            <SidebarGroupLabel className="flex shrink-0 items-center gap-2">
+              <Users className="h-4 w-4" />
+              Participants
+              <span className="text-muted-foreground ml-auto text-xs font-normal tabular-nums">
+                {participants.length}
               </span>
-              <div className="flex items-center gap-1">
-                {isSelectMode && selectedParticipants.size > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={onDeleteParticipants}
-                    className="h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    title="Delete selected"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onToggleSelectMode}
-                  className="h-6 px-2 text-xs"
-                >
-                  {isSelectMode ? 'Done' : 'Select'}
-                </Button>
-              </div>
             </SidebarGroupLabel>
             <SidebarGroupContent className="flex-1 min-h-0">
               <ScrollArea className="h-full">
-                <div className="flex flex-col gap-1 px-1">
-                  {participants.map((participant) => (
-                    <div
-                      key={participant._id}
-                      className={`group/participant flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent/60 ${
-                        isSelectMode
-                          ? 'cursor-pointer hover:bg-sidebar-accent'
-                          : ''
-                      }`}
-                      onClick={() => isSelectMode && onToggleParticipantSelection(participant._id)}
-                    >
-                      {isSelectMode && (
-                        <Checkbox
-                          checked={selectedParticipants.has(participant._id)}
-                          onCheckedChange={() => onToggleParticipantSelection(participant._id)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="shrink-0"
-                        />
-                      )}
-                      <Avatar className="h-6 w-6 shrink-0">
-                        <AvatarFallback className={`text-[10px] text-white font-semibold ${
-                          onlineUsers.has(participant.email)
-                            ? 'bg-green-500'
-                            : 'bg-gray-400'
-                        }`}>
-                          {getInitials(participant.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                        <span className="truncate">{capitalizeName(participant.name)}</span>
-                        {isSelf(participant) && <span className="text-muted-foreground shrink-0 text-xs">(you)</span>}
-                        {isParticipantAdmin(participant) && (
-                          <ShieldCheck className="text-primary size-3.5 shrink-0" aria-label="Admin" />
-                        )}
-                      </span>
-                      {!isSelectMode && (
-                        <span className="flex shrink-0 items-center">
-                          <span className="flex size-6 items-center justify-center">
-                            {(isAdmin || isSelf(participant)) && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="text-muted-foreground hover:text-foreground size-6 opacity-0 group-hover/participant:opacity-100 focus-visible:opacity-100"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setRenamingParticipant(participant);
-                                    }}
-                                    aria-label={`Edit name of ${capitalizeName(participant.name)}`}
-                                  >
-                                    <Pencil className="size-3.5" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="left">Edit name</TooltipContent>
-                              </Tooltip>
-                            )}
-                          </span>
-                          {isAdmin && (
-                            <span className="flex size-6 items-center justify-center">
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className={`size-6 ${isParticipantAdmin(participant) ? 'text-destructive hover:text-destructive hover:bg-destructive/10' : 'text-primary hover:text-primary hover:bg-primary-blue-light'}`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setPendingRoleChange({
-                                        participant,
-                                        newRole: isParticipantAdmin(participant) ? 'user' : 'admin',
-                                      });
-                                    }}
-                                    aria-label={isParticipantAdmin(participant) ? 'Remove admin' : 'Make admin'}
-                                  >
-                                    {isParticipantAdmin(participant) ? (
-                                      <ShieldMinus className="size-3.5" />
-                                    ) : (
-                                      <ShieldPlus className="size-3.5" />
-                                    )}
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="left">
-                                  {isParticipantAdmin(participant) ? 'Remove admin' : 'Make admin'}
-                                </TooltipContent>
-                              </Tooltip>
-                            </span>
+                <div className="-mx-2 flex flex-col">
+                  {sortedParticipants.map((participant) => {
+                    const isOnline = onlineUsers.has(participant.email);
+                    const isParticipantSelf = isSelf(participant);
+                    const isRowAdmin = isParticipantAdmin(participant);
+                    const displayName = capitalizeName(participant.name);
+                    const hasActions = isAdmin || isParticipantSelf;
+                    return (
+                      <div
+                        key={participant._id}
+                        className="group/participant hover:bg-sidebar-accent has-[[data-state=open]]:bg-sidebar-accent flex items-center gap-2.5 px-4 py-1.5 text-sm transition-colors"
+                      >
+                        <span className="relative shrink-0">
+                          <Avatar className="size-7">
+                            <AvatarFallback className="bg-background text-foreground/70 border text-[10px] font-semibold">
+                              {getInitials(participant.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span
+                            className={`ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ${
+                              isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span className="truncate">{displayName}</span>
+                          <span className="sr-only">{isOnline ? '(online)' : '(offline)'}</span>
+                          {isParticipantSelf && <span className="text-muted-foreground shrink-0 text-xs">(you)</span>}
+                          {isRowAdmin && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="text-primary inline-flex shrink-0" aria-label="Board admin">
+                                  <ShieldCheck className="size-3.5" />
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent side="top">Board admin</TooltipContent>
+                            </Tooltip>
                           )}
                         </span>
-                      )}
-                      <Badge
-                        variant="secondary"
-                        className="bg-primary-blue-light text-primary hover:bg-primary-blue-light h-5 min-w-6 shrink-0 justify-center px-1.5 py-0 text-xs tabular-nums"
-                        aria-label={`${participant.votesRemaining} votes remaining`}
-                      >
-                        {participant.votesRemaining}
-                      </Badge>
-                    </div>
-                  ))}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums ${
+                                participant.votesRemaining > 0
+                                  ? 'bg-primary-blue-light text-primary'
+                                  : 'bg-muted text-muted-foreground'
+                              }`}
+                              aria-label={`${participant.votesRemaining} votes left`}
+                            >
+                              {participant.votesRemaining}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            {participant.votesRemaining} {participant.votesRemaining === 1 ? 'vote' : 'votes'} left
+                          </TooltipContent>
+                        </Tooltip>
+                        <span className="flex size-6 shrink-0 items-center justify-center">
+                          {hasActions && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-muted-foreground hover:text-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground group-hover/participant:text-foreground size-6"
+                                  aria-label={`Actions for ${displayName}`}
+                                >
+                                  <MoreVertical className="size-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" side="left" className="w-48">
+                                <DropdownMenuLabel className="text-muted-foreground truncate text-xs font-normal">
+                                  {displayName}
+                                </DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => setRenamingParticipant(participant)}>
+                                  <Pencil />
+                                  Edit name
+                                </DropdownMenuItem>
+                                {isAdmin && (
+                                  isRowAdmin ? (
+                                    <DropdownMenuItem onSelect={() => setPendingRoleChange({ participant, newRole: 'user' })}>
+                                      <ShieldMinus />
+                                      Remove admin
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem onSelect={() => setPendingRoleChange({ participant, newRole: 'admin' })}>
+                                      <ShieldPlus />
+                                      Make admin
+                                    </DropdownMenuItem>
+                                  )
+                                )}
+                                {isAdmin && !isParticipantSelf && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant="destructive"
+                                      onSelect={() => onRequestDeleteParticipant(participant._id)}
+                                    >
+                                      <Trash2 />
+                                      Remove participant
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </ScrollArea>
             </SidebarGroupContent>

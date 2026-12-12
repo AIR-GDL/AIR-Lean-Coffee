@@ -184,20 +184,9 @@ export default function BoardPage() {
     }, 500);
   }, [user?.email, broadcastEvent, setTimerSettings]);
 
-  const handleToggleParticipantSelection = (userId: string) => {
-    const newSelected = new Set(selectedParticipants);
-    if (newSelected.has(userId)) {
-      newSelected.delete(userId);
-    } else {
-      newSelected.add(userId);
-    }
-    setSelectedParticipants(newSelected);
-  };
-
-  const handleDeleteParticipants = () => {
-    if (selectedParticipants.size > 0) {
-      setShowDeleteParticipantsModal(true);
-    }
+  const handleRequestDeleteParticipant = (userId: string) => {
+    setSelectedParticipants(new Set([userId]));
+    setShowDeleteParticipantsModal(true);
   };
 
   const handleRoleChange = useCallback(async (userId: string, newRole: 'admin' | 'user') => {
@@ -304,11 +293,7 @@ export default function BoardPage() {
           timerSettings={timerSettings}
           onTimerChange={handleTimerChange}
           participants={users}
-          selectedParticipants={selectedParticipants}
-          isSelectMode={isSelectMode}
-          onToggleSelectMode={() => setIsSelectMode(!isSelectMode)}
-          onToggleParticipantSelection={handleToggleParticipantSelection}
-          onDeleteParticipants={handleDeleteParticipants}
+          onRequestDeleteParticipant={handleRequestDeleteParticipant}
           onlineUsers={onlineUsers}
           onRoleChange={handleRoleChange}
           onRenameParticipant={handleRenameParticipant}
