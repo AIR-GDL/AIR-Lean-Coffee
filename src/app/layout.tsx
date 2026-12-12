@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { DM_Sans } from "next/font/google";
-import { Toaster } from "sonner";
 import "./globals.css";
 import { LoaderProvider } from "@/context/LoaderContext";
 import { PusherProvider } from "@/context/PusherContext";
 import { GlobalSettingsProvider } from "@/components/GlobalSettingsProvider";
+import { AppToaster } from "@/components/AppToaster";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -43,22 +43,7 @@ export default function RootLayout({
               {children}
             </LoaderProvider>
           </GlobalSettingsProvider>
-          <Toaster
-            position="top-right"
-            theme="light"
-            richColors
-            closeButton
-            toastOptions={{
-              classNames: {
-                toast: 'group toast group-[.toaster]:bg-white group-[.toaster]:text-gray-900 group-[.toaster]:border-gray-200 group-[.toaster]:shadow-lg',
-                description: 'group-[.toast]:text-gray-600',
-                actionButton: 'group-[.toast]:bg-blue-600 group-[.toast]:text-white',
-                cancelButton: 'group-[.toast]:bg-gray-200 group-[.toast]:text-gray-900',
-                success: 'group-[.toaster]:bg-green-50 group-[.toaster]:text-green-900 group-[.toaster]:border-green-200',
-                error: 'group-[.toaster]:bg-red-50 group-[.toaster]:text-red-900 group-[.toaster]:border-red-200',
-              },
-            }}
-          />
+          <AppToaster />
         </PusherProvider>
       </body>
     </html>
