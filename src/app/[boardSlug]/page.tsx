@@ -20,6 +20,8 @@ import { EVENTS } from '@/lib/pusher-client';
 import { updateUserRole, updateUserName, fetchBoardBySlug, joinBoard } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import JoinBoardDialog from '@/components/JoinBoardDialog';
+import { AdminWelcomeDialog } from '@/components/AdminWelcomeDialog';
+import { useLastKnownRole, writeLastKnownRole } from '@/lib/adminAnnouncement';
 
 type ViewType = 'board' | 'history' | 'bugs' | 'reports' | 'changelog';
 
@@ -225,6 +227,44 @@ export default function BoardPage() {
     }
   }, [user, mutateUsers]);
 
+  // The signed-in user's record from the board's participant list. Its roles
+  // win over the copy in sessionStorage, so a promotion made by someone else
+  // takes effect without signing in again.
+  const selfRecord = useMemo(
+    () => (user ? users.find((u) => u.email.toLowerCase() === user.email.toLowerCase()) : undefined),
+    [users, user],
+  );
+  // Key on the roles' content, not the record, so the merged user keeps its
+  // identity across participant refreshes and only changes on a real change.
+  const selfRolesKey = selfRecord?.roles ? JSON.stringify(selfRecord.roles) : null;
+  const sessionUser = useMemo<User | null>(() => {
+    if (!user || selfRolesKey === null || selfRolesKey === JSON.stringify(user.roles)) return user;
+    return { ...user, roles: JSON.parse(selfRolesKey) as string[] };
+  }, [user, selfRolesKey]);
+  const isSelfAdmin = Boolean(sessionUser?.roles?.includes('admin'));
+  const lastKnownRole = useLastKnownRole(user?.email);
+  const isAdminWelcomeOpen = Boolean(selfRecord) && isSelfAdmin && lastKnownRole === 'user';
+
+  useEffect(() => {
+    if (!user || !selfRecord) return;
+    const currentRole = isSelfAdmin ? 'admin' : 'user';
+    // A pending promotion stays 'user' until the announcement is dismissed.
+    if (lastKnownRole === null || currentRole === 'user') {
+      writeLastKnownRole(user.email, currentRole);
+    }
+    if (sessionUser && JSON.stringify(sessionUser.roles) !== JSON.stringify(user.roles)) {
+      try {
+        sessionStorage.setItem('lean-coffee-user', JSON.stringify(sessionUser));
+      } catch {
+        // sessionStorage can be unavailable; the in-memory roles still apply.
+      }
+    }
+  }, [user, selfRecord, isSelfAdmin, lastKnownRole, sessionUser]);
+
+  const handleCloseAdminWelcome = useCallback(() => {
+    if (user) writeLastKnownRole(user.email, 'admin');
+  }, [user]);
+
   if (!isHydrated || isBoardLoading) {
     return null;
   }
@@ -281,7 +321,7 @@ export default function BoardPage() {
 
   return (
       <AppShell
-        user={user}
+        user={sessionUser ?? user}
         onLogout={handleLogout}
         boardSlug={boardSlug}
         boardName={board?.name}
@@ -289,7 +329,7 @@ export default function BoardPage() {
         onNavigate={setCurrentView}
         aside={
           <AppSidebarRight
-          user={user}
+          user={sessionUser ?? user}
           timerSettings={timerSettings}
           onTimerChange={handleTimerChange}
           participants={users}
@@ -306,7 +346,7 @@ export default function BoardPage() {
         <SidebarInset className="flex flex-col h-svh overflow-hidden">
           {currentView === 'board' && (
             <BoardComponent
-              user={user}
+              user={sessionUser ?? user}
               boardId={board?._id}
               boardName={board?.name}
               onLogout={handleLogout}
@@ -326,6 +366,12 @@ export default function BoardPage() {
           {currentView === 'bugs' && <BugsView filters={bugFilters} />}
           {currentView === 'changelog' && <ChangelogView />}
         </SidebarInset>
+        <AdminWelcomeDialog
+          open={isAdminWelcomeOpen}
+          onClose={handleCloseAdminWelcome}
+          userName={user.name}
+          boardName={board?.name}
+        />
       </AppShell>
   );
 }

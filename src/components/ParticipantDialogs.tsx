@@ -161,7 +161,7 @@ function EditNameForm({
 /* Promote / remove admin                                              */
 /* ------------------------------------------------------------------ */
 
-const ADMIN_CAPABILITIES = [
+export const ADMIN_CAPABILITIES = [
   'Start, pause and finish discussions',
   'Decide when the timebox ends',
   'Change the discussion duration and board settings',
