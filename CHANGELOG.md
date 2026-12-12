@@ -2,6 +2,44 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [4.0.0] - 12 Dec 2026
+
+### Breaking Changes
+- `APP_ENV` is now required (`develop`, `staging` or `production`) and must match `MONGODB_DB_NAME`
+  - The app and the migration scripts refuse to start without it
+  - Every `.env.local` and Vercel environment must set it
+
+### Added
+- Lean Coffee Wrapped: a full-screen, animated recap of a board for a year or a month, for the whole board or just you
+- Rich text topic descriptions with a formatting toolbar, a Markdown view and Markdown paste
+- A Links field on topics; links typed in the description move there automatically
+- A new app shell with a left sidebar, a board switcher and a user menu
+- Command menu (⌘K / Ctrl+K) with "Add a topic" first and boards ranked by use
+- Global settings for admins: brand color, board defaults and shortcuts
+- Unified feedback dialog (bug, idea or other) and a redesigned Feedback view
+- Rename participants (yourself, or anyone as an admin) and an announcement when you become an admin
+- Table and cards views for the board list
+- A soft chime when a discussion's time runs out
+- Environment guard and a database copy script for develop and staging
+
+### Changed
+- DM Sans across the app and a new login page
+- Redesigned timer panel, add-time dialog, time's up and topic vote dialogs
+- Unified board columns, topic cards and every dialog's heading and layout
+- Participants list with a row menu, presence dots and sorting by admin, online and name
+- Admins dialog shows names and offers a member picker
+- New brand loader and skeletons instead of the Lottie animation
+
+### Fixed
+- Real-time channels were never subscribed after a remount, so votes, topics and presence did not arrive
+- Removing a board admin always failed with "User not found"
+- The timer bar did not fill after adding time
+- Double scroll in the session sidebar on short screens
+
+### Technical
+- Updated Next.js to 16.5.1, Radix, lucide-react, Mongoose and tooling
+- Topic descriptions are sanitized on the server and before rendering
+
 ## [3.0.0] - 16 Feb 2026
 
 ### 🎉 Major Release — Multi-Board System
