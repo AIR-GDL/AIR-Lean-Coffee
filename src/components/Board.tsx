@@ -12,16 +12,13 @@ import TopicCard from './TopicCard';
 import Timer from './Timer';
 import confetti from 'canvas-confetti';
 import { useRouter } from 'next/navigation';
-import { Check } from 'lucide-react';
 import { useGlobalLoader } from '@/context/LoaderContext';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { SearchTrigger } from '@/components/SearchTrigger';
 import {
   Dialog,
@@ -46,6 +43,7 @@ import { triggerTimerEvent } from '@/hooks/usePusherTimer';
 import { triggerUserEvent } from '@/hooks/usePusherUsers';
 import SettingsView from './SettingsView';
 import { BoardSkeleton } from './ViewSkeletons';
+import { AdminTimeUpDialog, TopicVoteDialog } from './TimeUpDialogs';
 
 interface BoardProps {
   user: User;
@@ -122,6 +120,7 @@ export default function Board({
 
   const roomId = 'global';
   const isAdmin = user.roles?.includes('admin');
+  const currentTopicTitle = topics.find((topic) => topic._id === timerSettings.currentTopicId)?.title;
   
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDescription, setNewTopicDescription] = useState('');
@@ -1176,196 +1175,53 @@ export default function Board({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Admin Timer Choice Modal - only admin sees this when timer expires */}
-      <Dialog open={showAdminTimerChoice} onOpenChange={(open) => {
-        if (!open) setShowAdminTimerChoice(false);
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{"Time's Up!"}</DialogTitle>
-          </DialogHeader>
-          {showAddTimeSlider ? (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">Select additional time to continue the discussion:</p>
-              <div className="space-y-2">
-                <Slider
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={[additionalMinutes]}
-                  onValueChange={(value) => setAdditionalMinutes(value[0])}
-                  className="w-full"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>1 min</span>
-                  <span className="font-bold text-lg text-primary">{additionalMinutes} minutes</span>
-                  <span>20 min</span>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowAddTimeSlider(false)}>
-                  Back
-                </Button>
-                <Button
-                  onClick={handleAddTimeConfirm}
-                  className="bg-primary hover:bg-[#004478] text-white"
-                >
-                  Add Time &amp; Continue
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">What would you like to do?</p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  onClick={handleAdminFinishTopic}
-                  className="w-full font-semibold bg-green-50 text-green-700 border-green-200 hover:bg-green-600 hover:text-white hover:border-green-600"
-                  variant="outline"
-                  size="lg"
-                >
-                  Finish Topic
-                </Button>
-                <Button
-                  onClick={handleAdminStartVoting}
-                  className="w-full font-semibold bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-600 hover:text-white hover:border-blue-600"
-                  variant="outline"
-                  size="lg"
-                >
-                  Start Voting
-                </Button>
-                <Button
-                  onClick={() => {
-                    setAdditionalMinutes(timerSettings.durationMinutes);
-                    setShowAddTimeSlider(true);
-                  }}
-                  className="w-full font-semibold bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-600 hover:text-white hover:border-amber-600"
-                  variant="outline"
-                  size="lg"
-                >
-                  Add More Time
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Timer expired: the admin chooses what happens next */}
+      <AdminTimeUpDialog
+        open={showAdminTimerChoice}
+        onOpenChange={(open) => {
+          if (!open) setShowAdminTimerChoice(false);
+        }}
+        topicTitle={currentTopicTitle}
+        isAddingTime={showAddTimeSlider}
+        additionalMinutes={additionalMinutes}
+        onAdditionalMinutesChange={setAdditionalMinutes}
+        onShowAddTime={() => {
+          setAdditionalMinutes(timerSettings.durationMinutes);
+          setShowAddTimeSlider(true);
+        }}
+        onHideAddTime={() => setShowAddTimeSlider(false)}
+        onConfirmAddTime={handleAddTimeConfirm}
+        onFinishTopic={handleAdminFinishTopic}
+        onStartVoting={handleAdminStartVoting}
+      />
 
-      {/* Voting Modal - all users see this when voting is active */}
-      <Dialog open={showVotingModal} onOpenChange={(open) => {
-        if (!open && !isVotingActive) {
-          setShowVotingModal(false);
-          setUserVote(null);
-        }
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {showAddTimeSlider ? 'Add More Time' : (isVotingActive ? 'Vote on Next Action' : "Time's Up!")}
-            </DialogTitle>
-          </DialogHeader>
-          {showAddTimeSlider && isAdmin ? (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">Select additional time to continue the discussion:</p>
-              <div className="space-y-2">
-                <Slider
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={[additionalMinutes]}
-                  onValueChange={(value) => setAdditionalMinutes(value[0])}
-                  className="w-full"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>1 min</span>
-                  <span className="font-bold text-lg text-primary">{additionalMinutes} minutes</span>
-                  <span>20 min</span>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowAddTimeSlider(false)}>
-                  Back
-                </Button>
-                <Button
-                  onClick={handleAddTimeConfirm}
-                  className="bg-primary hover:bg-[#004478] text-white"
-                >
-                  Add Time &amp; Continue
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : isVotingActive ? (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">Should we finish this topic or continue the discussion?</p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  onClick={() => handleVoteSubmit('finish')}
-                  disabled={userVote !== null}
-                  variant={userVote === 'finish' ? 'default' : 'outline'}
-                  className={`w-full font-semibold ${
-                    userVote === 'finish'
-                      ? 'bg-green-600 hover:bg-green-600 text-white'
-                      : 'bg-green-50 text-green-700 border-green-200 hover:bg-green-600 hover:text-white hover:border-green-600'
-                  }`}
-                  size="lg"
-                >
-                  {userVote === 'finish' && <Check className="h-5 w-5" />}
-                  Finish Topic
-                  <Badge variant="secondary" className="ml-2">{voteResults.finish.length}</Badge>
-                </Button>
-                <Button
-                  onClick={() => handleVoteSubmit('continue')}
-                  disabled={userVote !== null}
-                  variant={userVote === 'continue' ? 'default' : 'outline'}
-                  className={`w-full font-semibold ${
-                    userVote === 'continue'
-                      ? 'bg-blue-600 hover:bg-blue-600 text-white'
-                      : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-600 hover:text-white hover:border-blue-600'
-                  }`}
-                  size="lg"
-                >
-                  {userVote === 'continue' && <Check className="h-5 w-5" />}
-                  Continue Discussion
-                  <Badge variant="secondary" className="ml-2">{voteResults.continue.length}</Badge>
-                </Button>
-              </div>
-
-              {/* Admin resolution controls */}
-              {isAdmin && (
-                <div className="border-t pt-4 mt-4 space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Admin Decision</p>
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => handleAdminResolveVote('finish')}
-                      className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                      size="sm"
-                    >
-                      Resolve: Finish
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setAdditionalMinutes(timerSettings.durationMinutes);
-                        handleAdminResolveVote('continue');
-                      }}
-                      className="flex-1 bg-primary hover:bg-[#004478] text-white"
-                      size="sm"
-                    >
-                      Resolve: Add Time
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-4 py-6">
-              <div className="animate-pulse text-muted-foreground text-center">
-                <p className="text-lg font-medium">Waiting for admin decision...</p>
-                <p className="text-sm mt-1">The admin will decide whether to finish or start a vote.</p>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Vote on the next action: everyone sees this while voting is active */}
+      <TopicVoteDialog
+        open={showVotingModal}
+        onOpenChange={(open) => {
+          if (!open && !isVotingActive) {
+            setShowVotingModal(false);
+            setUserVote(null);
+          }
+        }}
+        topicTitle={currentTopicTitle}
+        isAdmin={Boolean(isAdmin)}
+        isVotingActive={isVotingActive}
+        isAddingTime={showAddTimeSlider}
+        userVote={userVote === 'finish' || userVote === 'continue' ? userVote : null}
+        finishVotes={voteResults.finish.length}
+        continueVotes={voteResults.continue.length}
+        additionalMinutes={additionalMinutes}
+        onAdditionalMinutesChange={setAdditionalMinutes}
+        onHideAddTime={() => setShowAddTimeSlider(false)}
+        onConfirmAddTime={handleAddTimeConfirm}
+        onVote={handleVoteSubmit}
+        onResolveFinish={() => handleAdminResolveVote('finish')}
+        onResolveAddTime={() => {
+          setAdditionalMinutes(timerSettings.durationMinutes);
+          handleAdminResolveVote('continue');
+        }}
+      />
 
       {/* Delete Participants Modal */}
       <AlertDialog open={showDeleteParticipantsModal} onOpenChange={setShowDeleteParticipantsModal}>
