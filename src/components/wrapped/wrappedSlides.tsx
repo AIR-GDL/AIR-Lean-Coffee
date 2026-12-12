@@ -22,7 +22,7 @@ export interface WrappedSlide {
 
 const THEMES = {
   brand: {
-    background: 'linear-gradient(140deg, #0b1220 0%, var(--primary) 55%, #22d3ee 120%)',
+    background: 'linear-gradient(140deg, #0b1220 0%, var(--primary-blue) 55%, #22d3ee 120%)',
     blobs: ['#38bdf8', '#6366f1', '#22d3ee'],
   },
   grape: {

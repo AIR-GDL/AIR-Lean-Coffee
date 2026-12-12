@@ -32,7 +32,7 @@ const MONTHS = [
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // English and Spanish filler words left out of "top words".
-const STOP_WORDS = new Set(
+export const STOP_WORDS = new Set(
   (
     'a an and are as at be by de del el en es for from how in is it la las los no of on or para por que ' +
     'se the to un una uno with y what why como con lo al su sus mas más new nuevo test vs we our you your this that'
@@ -54,14 +54,14 @@ const inRange = (date: Date | null | undefined, start: Date, end: Date) =>
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
-function topEntries(counts: Map<string, number>, limit: number): WrappedPerson[] {
+export function topEntries(counts: Map<string, number>, limit: number): WrappedPerson[] {
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, limit)
     .map(([name, count]) => ({ name, count }));
 }
 
-function increment(map: Map<string, number>, key: string, by = 1) {
+export function increment(map: Map<string, number>, key: string, by = 1) {
   map.set(key, (map.get(key) ?? 0) + by);
 }
 

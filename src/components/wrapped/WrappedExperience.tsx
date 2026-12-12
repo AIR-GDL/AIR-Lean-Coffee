@@ -591,9 +591,9 @@ export function WrappedExperience({ open, onClose, boardSlug, boardName, userEma
       ) : (
         <div
           className="absolute inset-0 overflow-y-auto text-white"
-          style={{ background: 'linear-gradient(150deg, #0b0b12 0%, #1f1610 45%, var(--primary) 140%)' }}
+          style={{ background: 'linear-gradient(150deg, #0b0b12 0%, #1f1610 45%, var(--primary-blue) 140%)' }}
         >
-          <Blobs colors={['#d97706', 'var(--primary)', '#a855f7']} />
+          <Blobs colors={['#d97706', 'var(--primary-blue)', '#a855f7']} />
           <button
             type="button"
             onClick={handleClose}

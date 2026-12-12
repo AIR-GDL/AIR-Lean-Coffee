@@ -1,4 +1,4 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse } from '@/types';
+import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse, BoardReport, BoardReportRange } from '@/types';
 
 // User API calls
 export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
@@ -345,6 +345,18 @@ export async function fetchBoardWrapped(
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.error || 'Failed to load the recap');
+  }
+  return response.json();
+}
+
+export async function fetchBoardReport(slug: string, range: BoardReportRange, requestedByEmail: string): Promise<BoardReport> {
+  const response = await fetch(`/api/boards/${encodeURIComponent(slug)}/report?range=${range}`, {
+    headers: { 'X-Requested-By-Email': requestedByEmail },
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Failed to load the report');
   }
   return response.json();
 }

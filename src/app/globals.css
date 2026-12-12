@@ -343,14 +343,14 @@ textarea {
     margin: 0;
   }
   .rich-text a {
-    color: var(--primary);
+    color: var(--primary-blue);
     text-decoration: underline;
-    text-decoration-color: color-mix(in oklab, var(--primary) 35%, transparent);
+    text-decoration-color: color-mix(in oklab, var(--primary-blue) 35%, transparent);
     text-underline-offset: 2px;
     word-break: break-all;
   }
   .rich-text a:hover {
-    text-decoration-color: var(--primary);
+    text-decoration-color: var(--primary-blue);
   }
   .rich-text blockquote {
     border-left: 2px solid var(--border);

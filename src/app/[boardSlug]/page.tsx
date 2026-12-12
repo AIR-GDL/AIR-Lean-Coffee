@@ -362,7 +362,7 @@ export default function BoardPage() {
             />
           )}
           {currentView === 'history' && <HistoryView boardId={board?._id} />}
-          {currentView === 'reports' && <ReportsView boardId={board?._id} />}
+          {currentView === 'reports' && <ReportsView boardSlug={boardSlug} userEmail={(sessionUser ?? user).email} />}
           {currentView === 'bugs' && <BugsView filters={bugFilters} />}
           {currentView === 'changelog' && <ChangelogView />}
         </SidebarInset>

@@ -181,3 +181,41 @@ export interface WrappedResponse {
   board: WrappedBoardStats;
   me: WrappedPersonalStats;
 }
+
+// Board report ---------------------------------------------------------------
+
+export type BoardReportRange = '30d' | '90d' | '12m' | 'all';
+
+export interface BoardReportTopic {
+  id: string;
+  title: string;
+  author: string;
+  votes: number;
+  seconds: number;
+  discussedAt: string | null;
+}
+
+export interface BoardReport {
+  range: BoardReportRange;
+  totals: {
+    topicsProposed: number;
+    topicsDiscussed: number;
+    secondsDiscussed: number;
+    votesCast: number;
+    participants: number;
+    averageSeconds: number;
+    /** Share of proposed topics in the range that were discussed, 0..1. */
+    discussionRate: number;
+  };
+  /** Same totals for the previous period of equal length, or null for "all". */
+  previous: { topicsProposed: number; topicsDiscussed: number; secondsDiscussed: number; votesCast: number } | null;
+  status: { toDiscuss: number; discussing: number; discussed: number };
+  timeline: { label: string; proposed: number; discussed: number }[];
+  weekdays: { label: string; count: number }[];
+  topProposers: { name: string; count: number }[];
+  topVoters: { name: string; count: number }[];
+  mostVoted: BoardReportTopic[];
+  longest: BoardReportTopic[];
+  topWords: { word: string; count: number }[];
+  topDomains: { domain: string; count: number }[];
+}
