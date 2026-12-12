@@ -23,18 +23,18 @@ export function PusherProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!pusherClient) return;
 
-    // Connect to Pusher
-    pusherClient.connection.bind('connected', () => {
-      setIsConnected(true);
-    });
+    const handleConnected = () => setIsConnected(true);
+    const handleDisconnected = () => setIsConnected(false);
 
-    pusherClient.connection.bind('disconnected', () => {
-      setIsConnected(false);
-    });
+    pusherClient.connection.bind('connected', handleConnected);
+    pusherClient.connection.bind('disconnected', handleDisconnected);
 
+    // Unbind only our own handlers. Calling unbind('connected') without a
+    // callback also removes pusher-js's internal handler that subscribes every
+    // channel on connect, which silently left all channels unsubscribed.
     return () => {
-      pusherClient.connection.unbind('connected');
-      pusherClient.connection.unbind('disconnected');
+      pusherClient.connection.unbind('connected', handleConnected);
+      pusherClient.connection.unbind('disconnected', handleDisconnected);
     };
   }, [pusherClient]);
 
