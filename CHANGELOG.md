@@ -2,6 +2,13 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [4.3.0] - 12 Dec 2026
+
+### Added
+- Wiki: every discussed topic becomes a page you can search, with notes and outcomes anyone on the board can edit
+- Collections to organize pages by theme, team or project
+- Export a page as Markdown, or a collection or the whole wiki as a ZIP of Markdown files
+
 ## [4.2.0] - 12 Dec 2026
 
 ### Added
