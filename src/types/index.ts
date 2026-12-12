@@ -105,6 +105,10 @@ export interface GlobalSettings {
   defaultDiscussionMinutes: number;
   minDiscussionMinutes: number;
   maxDiscussionMinutes: number;
+  /** Seconds each Wrapped slide stays on screen. */
+  wrappedSlideSeconds: number;
+  /** Whether Wrapped plays its soundtrack by default. */
+  wrappedMusicEnabled: boolean;
 }
 
 export interface UpdateTopicRequest {

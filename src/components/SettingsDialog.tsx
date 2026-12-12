@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Keyboard, Loader2, Palette, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react';
+import { Check, Keyboard, Loader2, Palette, SlidersHorizontal, Sparkles, Timer, type LucideIcon } from 'lucide-react';
 import { useGlobalSettings } from '@/components/GlobalSettingsProvider';
 import { FormSkeleton } from '@/components/ViewSkeletons';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { Switch } from '@/components/ui/switch';
 import {
   Sidebar,
   SidebarContent,
@@ -33,7 +34,7 @@ import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { GlobalSettings, User } from '@/types';
 
-type SectionId = 'general' | 'appearance' | 'board-defaults' | 'shortcuts';
+type SectionId = 'general' | 'appearance' | 'board-defaults' | 'wrapped' | 'shortcuts';
 
 const SECTION_GROUPS: { label: string; items: { id: SectionId; label: string; icon: LucideIcon }[] }[] = [
   {
@@ -43,7 +44,13 @@ const SECTION_GROUPS: { label: string; items: { id: SectionId; label: string; ic
       { id: 'appearance', label: 'Appearance', icon: Palette },
     ],
   },
-  { label: 'Boards', items: [{ id: 'board-defaults', label: 'Board defaults', icon: Timer }] },
+  {
+    label: 'Boards',
+    items: [
+      { id: 'board-defaults', label: 'Board defaults', icon: Timer },
+      { id: 'wrapped', label: 'Wrapped', icon: Sparkles },
+    ],
+  },
   { label: 'Help', items: [{ id: 'shortcuts', label: 'Shortcuts', icon: Keyboard }] },
 ];
 
@@ -92,6 +99,9 @@ const validateSettings = (draft: GlobalSettings): SettingsErrors => {
     draft.defaultDiscussionMinutes > draft.maxDiscussionMinutes
   ) {
     errors.defaultDiscussionMinutes = 'Must be between the minimum and the maximum.';
+  }
+  if (!isWithin(draft.wrappedSlideSeconds, 3, 20)) {
+    errors.wrappedSlideSeconds = 'Choose between 3 and 20 seconds.';
   }
   return errors;
 };
@@ -217,6 +227,9 @@ function SettingsBody({ requestedByEmail }: { requestedByEmail: string }) {
               )}
               {activeSection === 'board-defaults' && (
                 <BoardDefaultsSection draft={currentDraft} errors={errors} onChange={updateDraft} />
+              )}
+              {activeSection === 'wrapped' && (
+                <WrappedSection draft={currentDraft} errors={errors} onChange={updateDraft} />
               )}
               {activeSection === 'shortcuts' && <ShortcutsSection />}
             </>
@@ -437,6 +450,37 @@ function BoardDefaultsSection({ draft, errors, onChange }: SectionProps) {
           onChange={(value) => onChange('maxDiscussionMinutes', value)}
         />
       </div>
+    </FieldGroup>
+  );
+}
+
+function WrappedSection({ draft, errors, onChange }: SectionProps) {
+  return (
+    <FieldGroup>
+      <p className="text-muted-foreground text-sm">
+        How the Wrapped story plays for everyone. People can still pause, skip or mute it while watching.
+      </p>
+      <NumberField
+        id="settings-wrapped-seconds"
+        label="Seconds per slide"
+        description="How long each slide stays on screen before moving on. Exported videos use the same pace."
+        value={draft.wrappedSlideSeconds}
+        min={3}
+        max={20}
+        error={errors.wrappedSlideSeconds}
+        onChange={(value) => onChange('wrappedSlideSeconds', value)}
+      />
+      <Field orientation="horizontal" className="items-start justify-between gap-6 rounded-lg border p-4">
+        <div className="flex flex-col gap-1">
+          <FieldLabel htmlFor="settings-wrapped-music">Play music</FieldLabel>
+          <FieldDescription>A soft, generated soundtrack that starts with the story and goes into videos.</FieldDescription>
+        </div>
+        <Switch
+          id="settings-wrapped-music"
+          checked={draft.wrappedMusicEnabled}
+          onCheckedChange={(checked) => onChange('wrappedMusicEnabled', checked)}
+        />
+      </Field>
     </FieldGroup>
   );
 }

@@ -14,6 +14,8 @@ export const GLOBAL_SETTINGS_DEFAULTS: GlobalSettings = {
   defaultDiscussionMinutes: 5,
   minDiscussionMinutes: 1,
   maxDiscussionMinutes: 10,
+  wrappedSlideSeconds: 7,
+  wrappedMusicEnabled: true,
 };
 
 const GlobalSettingsSchema = new Schema<IGlobalSettings>({
@@ -59,6 +61,16 @@ const GlobalSettingsSchema = new Schema<IGlobalSettings>({
     min: 2,
     max: 60,
   },
+  wrappedSlideSeconds: {
+    type: Number,
+    default: GLOBAL_SETTINGS_DEFAULTS.wrappedSlideSeconds,
+    min: 3,
+    max: 20,
+  },
+  wrappedMusicEnabled: {
+    type: Boolean,
+    default: GLOBAL_SETTINGS_DEFAULTS.wrappedMusicEnabled,
+  },
 }, {
   timestamps: true,
 });
@@ -76,6 +88,8 @@ export function toGlobalSettings(source: Partial<GlobalSettings>): GlobalSetting
     defaultDiscussionMinutes: source.defaultDiscussionMinutes ?? GLOBAL_SETTINGS_DEFAULTS.defaultDiscussionMinutes,
     minDiscussionMinutes: source.minDiscussionMinutes ?? GLOBAL_SETTINGS_DEFAULTS.minDiscussionMinutes,
     maxDiscussionMinutes: source.maxDiscussionMinutes ?? GLOBAL_SETTINGS_DEFAULTS.maxDiscussionMinutes,
+    wrappedSlideSeconds: source.wrappedSlideSeconds ?? GLOBAL_SETTINGS_DEFAULTS.wrappedSlideSeconds,
+    wrappedMusicEnabled: source.wrappedMusicEnabled ?? GLOBAL_SETTINGS_DEFAULTS.wrappedMusicEnabled,
   };
 }
 

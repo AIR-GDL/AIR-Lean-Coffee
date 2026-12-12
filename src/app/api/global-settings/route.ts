@@ -17,6 +17,8 @@ const EDITABLE_KEYS: (keyof GlobalSettings)[] = [
   'defaultDiscussionMinutes',
   'minDiscussionMinutes',
   'maxDiscussionMinutes',
+  'wrappedSlideSeconds',
+  'wrappedMusicEnabled',
 ];
 
 type ValidationResult =
@@ -29,7 +31,16 @@ function isIntegerInRange(value: unknown, min: number, max: number): value is nu
 
 // Validates every field of the merged settings at the route boundary before anything is saved
 function validateGlobalSettings(candidate: Record<keyof GlobalSettings, unknown>): ValidationResult {
-  const { appName, brandColor, defaultVotesPerUser, defaultDiscussionMinutes, minDiscussionMinutes, maxDiscussionMinutes } = candidate;
+  const {
+    appName,
+    brandColor,
+    defaultVotesPerUser,
+    defaultDiscussionMinutes,
+    minDiscussionMinutes,
+    maxDiscussionMinutes,
+    wrappedSlideSeconds,
+    wrappedMusicEnabled,
+  } = candidate;
 
   if (typeof appName !== 'string' || appName.trim().length < 1 || appName.trim().length > 40) {
     return { error: 'appName must be between 1 and 40 characters' };
@@ -63,6 +74,14 @@ function validateGlobalSettings(candidate: Record<keyof GlobalSettings, unknown>
     return { error: 'defaultDiscussionMinutes must be between minDiscussionMinutes and maxDiscussionMinutes' };
   }
 
+  if (!isIntegerInRange(wrappedSlideSeconds, 3, 20)) {
+    return { error: 'wrappedSlideSeconds must be an integer between 3 and 20' };
+  }
+
+  if (typeof wrappedMusicEnabled !== 'boolean') {
+    return { error: 'wrappedMusicEnabled must be true or false' };
+  }
+
   return {
     value: {
       appName: appName.trim(),
@@ -71,6 +90,8 @@ function validateGlobalSettings(candidate: Record<keyof GlobalSettings, unknown>
       defaultDiscussionMinutes,
       minDiscussionMinutes,
       maxDiscussionMinutes,
+      wrappedSlideSeconds,
+      wrappedMusicEnabled,
     },
   };
 }
@@ -128,7 +149,7 @@ export async function PUT(request: NextRequest) {
 
     const current = await getOrCreateGlobalSettings();
 
-    // Only the six known fields can be changed; anything else in the body is ignored
+    // Only the known fields can be changed; anything else in the body is ignored
     const candidate: Record<keyof GlobalSettings, unknown> = { ...current };
     for (const key of EDITABLE_KEYS) {
       if (payload[key] !== undefined) {

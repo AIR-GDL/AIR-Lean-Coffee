@@ -12,6 +12,8 @@ export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
   defaultDiscussionMinutes: 5,
   minDiscussionMinutes: 1,
   maxDiscussionMinutes: 10,
+  wrappedSlideSeconds: 7,
+  wrappedMusicEnabled: true,
 };
 
 const GLOBAL_SETTINGS_KEY = '/api/global-settings';
