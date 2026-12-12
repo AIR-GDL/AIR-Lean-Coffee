@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import { getBoardAccess } from '@/lib/boardAccess';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 import { sanitizeTopicHtml } from '@/lib/richText';
 import Topic from '@/models/Topic';
 import WikiCollection from '@/models/WikiCollection';
@@ -57,6 +58,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     ).select('wikiCollectionId wikiNotes wikiUpdatedAt wikiUpdatedBy');
     if (!topic) return NextResponse.json({ error: 'Page not found' }, { status: 404 });
 
+    await triggerBoardEvent(access.board._id, EVENTS.WIKI_UPDATED, {});
     return NextResponse.json({
       collectionId: topic.wikiCollectionId ? topic.wikiCollectionId.toString() : null,
       notes: topic.wikiNotes ?? '',

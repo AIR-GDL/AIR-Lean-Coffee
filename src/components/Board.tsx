@@ -35,12 +35,11 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
 } from '@/components/ui/alert-dialog';
-import { EVENTS } from '@/lib/pusher-client';
+import { EVENTS, type RealtimeEvent } from '@/lib/realtime';
 import { MessageSquarePlus, MessagesSquare, Play, Trash2, UserMinus, Users } from 'lucide-react';
 import { DialogHeading, DialogSubject } from './DialogHeading';
-import { triggerTopicEvent } from '@/hooks/usePusherTopics';
-import { triggerTimerEvent } from '@/hooks/usePusherTimer';
-import { triggerUserEvent } from '@/hooks/usePusherUsers';
+import { beaconBoardEvent, broadcastBoardEvent } from '@/lib/realtimeClient';
+import { toast } from '@/lib/toast';
 import SettingsView from './SettingsView';
 import { BoardSkeleton } from './ViewSkeletons';
 import { AdminTimeUpDialog, TopicVoteDialog } from './TimeUpDialogs';
@@ -134,7 +133,6 @@ export default function Board({
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
   const [showSettingsView, setShowSettingsView] = useState(false);
 
-  const roomId = 'global';
   const isAdmin = user.roles?.includes('admin');
   const currentTopic = topics.find((topic) => topic._id === timerSettings.currentTopicId);
   const currentTopicTitle = currentTopic?.title;
@@ -154,20 +152,13 @@ export default function Board({
   const durationUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Helper to broadcast Pusher events via API
-  const broadcastEvent = useCallback(async (eventName: string, data: Record<string, unknown>) => {
-    try {
-      await fetch('/api/pusher/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventName, data }),
-      });
-    } catch (error) {
-      console.error('Failed to broadcast event:', error);
-    }
-  }, []);
+  const broadcastEvent = useCallback(
+    (eventName: RealtimeEvent, data: Record<string, unknown>) => broadcastBoardEvent(boardId, eventName, data, user.email),
+    [boardId, user.email],
+  );
 
   // Pusher real-time subscriptions
-  usePusher({
+  usePusher(boardId, {
     onTopicCreated: () => mutate(),
     onTopicUpdated: () => mutate(),
     onTopicDeleted: () => mutate(),
@@ -182,7 +173,9 @@ export default function Board({
       // When another user starts a discussion, sync the timer
       const now = Date.now();
       const elapsedMs = now - data.startTime;
-      const totalMs = data.durationMinutes * 60 * 1000;
+      // Extra time counts from the new start; otherwise use the full duration.
+      const totalMs = data.extraSeconds ? data.extraSeconds * 1000 : data.durationMinutes * 60 * 1000;
+      setExtraTime(data.extraSeconds ? { topicId: data.topicId, seconds: data.extraSeconds } : null);
       const remainingMs = Math.max(0, totalMs - elapsedMs);
       const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
 
@@ -315,30 +308,13 @@ export default function Board({
 
   const sendUserLeftEvent = useCallback((userId: string | undefined) => {
     if (!userId) return;
-
-    try {
-      if (typeof navigator !== 'undefined' && 'sendBeacon' in navigator) {
-        const payload = JSON.stringify({
-          event: 'user-left',
-          data: { userId },
-          channel: `users-${roomId}`,
-        });
-        const blob = new Blob([payload], { type: 'application/json' });
-        navigator.sendBeacon('/api/pusher/users', blob);
-      } else {
-        void triggerUserEvent('user-left', { userId }, roomId);
-      }
-    } catch (error) {
-      console.error('Failed to send user-left beacon:', error);
-      void triggerUserEvent('user-left', { userId }, roomId);
-    }
-  }, [roomId]);
+    beaconBoardEvent(boardId, EVENTS.USER_LEFT, { userId }, initialUser?.email);
+  }, [boardId, initialUser?.email]);
 
   // Trigger user-joined event when user loads and user-left when unmounts
   useEffect(() => {
     if (initialUser?._id) {
-      triggerUserEvent('user-joined', { user: initialUser, requestSync: true }, roomId);
-      triggerUserEvent('user-online', { user: initialUser }, roomId);
+      void broadcastBoardEvent(boardId, EVENTS.USER_JOINED, { userId: initialUser._id }, initialUser.email);
 
       const handleBeforeUnload = () => {
         sendUserLeftEvent(initialUser._id);
@@ -357,7 +333,7 @@ export default function Board({
         });
       };
     }
-  }, [initialUser?._id, sendUserLeftEvent, roomId]);
+  }, [initialUser?._id, initialUser?.email, sendUserLeftEvent, boardId]);
 
   // Update current user when users list changes (vote returns)
   // Also check if user still exists (wasn't deleted by another session)
@@ -416,7 +392,10 @@ export default function Board({
     // Convert ISO string to timestamp
     const startTime = discussingTopic.discussionStartTime ? new Date(discussingTopic.discussionStartTime).getTime() : now;
     const durationMinutes = Number(discussingTopic.discussionDurationMinutes);
-    const totalMs = durationMinutes * 60 * 1000;
+    const extraSeconds = discussingTopic.discussionExtraSeconds ?? null;
+    // After a reload during extra time, count down the extra time, not the original duration.
+    const totalMs = extraSeconds ? extraSeconds * 1000 : durationMinutes * 60 * 1000;
+    setExtraTime(extraSeconds ? { topicId: discussingTopic._id, seconds: extraSeconds } : null);
     const elapsedMs = now - startTime;
     const remainingMs = Math.max(0, totalMs - elapsedMs);
     const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
@@ -478,16 +457,13 @@ export default function Board({
 
     setIsSubmitting(true);
     try {
-      const newTopic = await createTopic({
+      await createTopic({
         title: newTopicTitle.trim(),
         description: newTopicDescription.trim(),
         links: newTopicLinks,
         author: user.name,
         boardId: boardId || '',
       });
-      
-      // Trigger Pusher event
-      await triggerTopicEvent('topic-created', { topic: newTopic }, boardId);
       
       await mutate(); // Refresh topics
       setNewTopicTitle('');
@@ -512,15 +488,7 @@ export default function Board({
       // Update local user state with new votes remaining
       if ('user' in response) {
         setUser(response.user);
-        await triggerUserEvent('votes-updated', {
-          userId: user._id,
-          votesRemaining: response.user.votesRemaining,
-        });
       }
-
-      // Trigger Pusher event for topic update
-      const updatedTopic = await updateTopic(topicId, {});
-      await triggerTopicEvent('topic-updated', { topic: updatedTopic });
 
       await mutate(); // Refresh topics
     } catch (error) {
@@ -655,15 +623,9 @@ export default function Board({
         totalTime += elapsedSeconds;
       }
 
-      const updatedTopic = await updateTopic(topicId, {
+      await updateTopic(topicId, {
         status: 'discussed',
         totalTimeDiscussed: totalTime,
-      });
-
-      // Trigger Pusher event
-      await triggerTopicEvent('topic-status-changed', {
-        topicId,
-        status: 'discussed',
       });
 
       await mutate(); // Refresh topics
@@ -689,8 +651,6 @@ export default function Board({
       // Delete each selected participant
       for (const userId of selectedParticipants) {
         await deleteUser(userId);
-        await triggerUserEvent('user-left', { userId }, roomId);
-        await triggerUserEvent('user-updated', { user: { _id: userId } });
       }
 
       // Refresh users list
@@ -710,25 +670,14 @@ export default function Board({
     if (!pendingTopicMove) return;
 
     const { topicId } = pendingTopicMove;
-    const now = new Date();
     const nowTimestamp = Date.now();
-    
-    try {
-      const updatedTopic = await updateTopic(topicId, {
-        status: 'discussing',
-        discussionStartTime: now.toISOString(),
-        discussionDurationMinutes: timerSettings.durationMinutes,
-      });
 
-      // Trigger Pusher events
-      await triggerTopicEvent('topic-status-changed', {
-        topicId,
+    try {
+      // The server publishes discussion-started to the board.
+      await updateTopic(topicId, {
         status: 'discussing',
-      });
-      await triggerTimerEvent('timer-started', {
-        topicId,
-        startTime: nowTimestamp,
-        durationMinutes: timerSettings.durationMinutes,
+        discussionStartTime: new Date(nowTimestamp).toISOString(),
+        discussionDurationMinutes: timerSettings.durationMinutes,
       });
 
       // Start timer
@@ -809,9 +758,9 @@ export default function Board({
   useEffect(() => {
     if (showVotingModal && timerExpired) {
       // Request sync from other users to get accurate online count
-      triggerUserEvent('user-joined', { user, requestSync: true }, roomId);
+      void broadcastEvent(EVENTS.USER_JOINED, { userId: user._id });
     }
-  }, [showVotingModal, timerExpired, user, roomId]);
+  }, [showVotingModal, timerExpired, user._id, broadcastEvent]);
 
   const handleVoteSubmit = async (vote: 'finish' | 'continue' | 'against' | 'neutral' | 'favor') => {
     setUserVote(vote);
@@ -858,8 +807,23 @@ export default function Board({
   const handleAddTimeConfirm = () => {
     const newStartTime = Date.now();
     const additionalSeconds = additionalMinutes * 60;
-    if (timerSettings.currentTopicId) {
-      setExtraTime({ topicId: timerSettings.currentTopicId, seconds: additionalSeconds });
+    const topicId = timerSettings.currentTopicId;
+    if (topicId) {
+      setExtraTime({ topicId, seconds: additionalSeconds });
+
+      // Persist the extra time so a reload resumes it, and bank the round that
+      // just ended so it still counts toward the topic's discussion time.
+      const roundSeconds = timerSettings.startTime ? Math.max(0, Math.floor((newStartTime - timerSettings.startTime) / 1000)) : 0;
+      const previousTotal = topics.find((topic) => topic._id === topicId)?.totalTimeDiscussed ?? 0;
+      updateTopic(topicId, {
+        status: 'discussing',
+        discussionStartTime: new Date(newStartTime).toISOString(),
+        discussionExtraSeconds: additionalSeconds,
+        totalTimeDiscussed: previousTotal + roundSeconds,
+      }).catch((error) => {
+        console.error('Failed to save added time:', error);
+        toast.error('Could not save the added time', { description: 'It still runs here, but a reload will lose it.' });
+      });
     }
 
     // Update local timer
@@ -914,12 +878,13 @@ export default function Board({
       }
 
       durationUpdateTimeoutRef.current = setTimeout(() => {
-        void triggerTimerEvent('duration-updated', {
+        void broadcastEvent(EVENTS.DURATION_CHANGED, {
           durationMinutes: newDuration,
+          changedBy: user.email,
         });
       }, 300);
     }
-  }, [isAdmin, setTimerSettings]);
+  }, [isAdmin, setTimerSettings, broadcastEvent, user.email]);
 
   useEffect(() => {
     return () => {
@@ -959,13 +924,6 @@ export default function Board({
           finalVotes: voteCount,
         });
 
-        await triggerTopicEvent('topic-status-changed', {
-          topicId: currentTopicId,
-          status: 'discussed',
-        });
-        await triggerTimerEvent('timer-stopped', {
-          topicId: currentTopicId,
-        });
 
         await mutate();
         await mutateUsers();

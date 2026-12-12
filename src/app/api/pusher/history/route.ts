@@ -1,19 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import pusher from '@/lib/pusher';
+import pusherServer from '@/lib/pusher-server';
+
+const ALLOWED_EVENTS = ['history-updated'];
 
 export async function POST(request: NextRequest) {
   try {
     const { event, data } = await request.json();
 
-    if (!event || !data) {
+    if (typeof event !== 'string' || !ALLOWED_EVENTS.includes(event) || !data) {
       return NextResponse.json(
-        { error: 'Missing event or data' },
+        { error: 'Invalid event or missing data' },
         { status: 400 }
       );
     }
 
     // Trigger event to all connected clients
-    await pusher.trigger('history', event, data);
+    await pusherServer?.trigger('history', event, data);
 
     return NextResponse.json({ success: true });
   } catch (error) {

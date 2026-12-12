@@ -1,7 +1,8 @@
 import useSWR from 'swr';
 import { User } from '@/types';
 import { fetchAllUsers } from '@/lib/api';
-import { usePusherUsers } from './usePusherUsers';
+import { EVENTS } from '@/lib/realtime';
+import { useBoardChannel } from './useBoardChannel';
 
 export function useUsers(boardId?: string) {
   const { data, error, isLoading, mutate } = useSWR<User[]>(
@@ -11,13 +12,11 @@ export function useUsers(boardId?: string) {
   );
 
   // Subscribe to Pusher events for real-time updates
-  usePusherUsers({
-    roomId: boardId || 'global',
-    onUserJoined: () => mutate(),
-    onUserLeft: () => mutate(),
-    onUserUpdated: () => mutate(),
-    onVotesUpdated: () => mutate(),
-    onUserOnline: () => mutate(),
+  useBoardChannel(boardId, {
+    [EVENTS.USER_JOINED]: () => mutate(),
+    [EVENTS.USER_LEFT]: () => mutate(),
+    [EVENTS.USER_UPDATED]: () => mutate(),
+    [EVENTS.USER_DELETED]: () => mutate(),
   });
 
   return {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import { getBoardAccess } from '@/lib/boardAccess';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 import { isDuplicateKeyError, validateCollectionInput } from '@/lib/wikiValidation';
 import WikiCollection from '@/models/WikiCollection';
 
@@ -27,6 +28,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       boardId: access.board._id,
       createdBy: access.requester.email,
     });
+    await triggerBoardEvent(access.board._id, EVENTS.WIKI_UPDATED, {});
     return NextResponse.json(collection, { status: 201 });
   } catch (error) {
     if (isDuplicateKeyError(error)) {

@@ -16,43 +16,16 @@ export function getPusherClient(): PusherClient | null {
   }
 
   if (!pusherInstance) {
-    pusherInstance = new PusherClient(
-      process.env.NEXT_PUBLIC_PUSHER_KEY,
-      {
-        cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER,
-        channelAuthorization: {
-          endpoint: '/api/pusher/auth',
-          transport: 'ajax',
-          headersProvider: () => {
-            if (currentUserInfo) {
-              return { 'X-User-Info': JSON.stringify(currentUserInfo) };
-            }
-            return {};
-          },
-        },
-      }
-    );
+    pusherInstance = new PusherClient(process.env.NEXT_PUBLIC_PUSHER_KEY, {
+      cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER,
+      channelAuthorization: {
+        endpoint: '/api/pusher/auth',
+        transport: 'ajax',
+        headersProvider: () => (currentUserInfo ? { 'X-User-Info': JSON.stringify(currentUserInfo) } : {}),
+      },
+    });
   }
   return pusherInstance;
 }
 
-// Re-export channel/event constants for client use
-export const CHANNELS = {
-  LEAN_COFFEE: 'lean-coffee',
-  PRESENCE: 'presence-lean-coffee',
-} as const;
-
-export const EVENTS = {
-  TOPIC_CREATED: 'topic-created',
-  TOPIC_UPDATED: 'topic-updated',
-  TOPIC_DELETED: 'topic-deleted',
-  DISCUSSION_STARTED: 'discussion-started',
-  DISCUSSION_FINISHED: 'discussion-finished',
-  TIME_ADDED: 'time-added',
-  VOTING_STARTED: 'voting-started',
-  VOTING_RESOLVED: 'voting-resolved',
-  VOTE_CAST: 'vote-cast',
-  DURATION_CHANGED: 'duration-changed',
-  USER_UPDATED: 'user-updated',
-  USER_DELETED: 'user-deleted',
-} as const;
+export { EVENTS, boardChannel, boardPresenceChannel } from '@/lib/realtime';

@@ -38,13 +38,17 @@ export function PusherProvider({ children }: { children: React.ReactNode }) {
     };
   }, [pusherClient]);
 
+  // Several hooks can share one channel (a board's channel), so subscriptions
+  // are reference-counted and the channel is left only when the last one goes.
+  const refCountsRef = useRef<Map<string, number>>(new Map());
+
   const subscribe = useCallback((channelName: string): Channel | null => {
     if (!pusherClient) return null;
+    const counts = refCountsRef.current;
+    counts.set(channelName, (counts.get(channelName) ?? 0) + 1);
 
-    if (channelsRef.current.has(channelName)) {
-      return channelsRef.current.get(channelName) || null;
-    }
-
+    const existing = channelsRef.current.get(channelName);
+    if (existing) return existing;
     const channel = pusherClient.subscribe(channelName);
     channelsRef.current.set(channelName, channel);
     return channel;
@@ -52,7 +56,13 @@ export function PusherProvider({ children }: { children: React.ReactNode }) {
 
   const unsubscribe = useCallback((channelName: string) => {
     if (!pusherClient) return;
-
+    const counts = refCountsRef.current;
+    const remaining = (counts.get(channelName) ?? 0) - 1;
+    if (remaining > 0) {
+      counts.set(channelName, remaining);
+      return;
+    }
+    counts.delete(channelName);
     if (channelsRef.current.has(channelName)) {
       pusherClient.unsubscribe(channelName);
       channelsRef.current.delete(channelName);

@@ -43,6 +43,7 @@ export interface Topic {
   discussedAt?: string;
   discussionStartTime?: string; // ISO date string when discussion started (for timer recovery)
   discussionDurationMinutes?: number; // Duration in minutes when discussion started (for timer recovery)
+  discussionExtraSeconds?: number | null; // Extra time added after the timer ran out, counted from discussionStartTime
   totalTimeDiscussed: number; // Total discussion time in seconds
   finalVotes?: {
     against: number;
@@ -124,6 +125,7 @@ export interface UpdateTopicRequest {
   links?: string[];
   discussionStartTime?: string | Date;
   discussionDurationMinutes?: number;
+  discussionExtraSeconds?: number | null;
   totalTimeDiscussed?: number;
   archived?: boolean;
   finalVotes?: VoteCount;

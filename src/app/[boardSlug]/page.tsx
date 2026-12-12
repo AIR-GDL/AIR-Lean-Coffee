@@ -17,7 +17,8 @@ import { AppSidebarRight } from '@/components/app-sidebar-right';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useUsers } from '@/hooks/useUsers';
 import { usePresenceChannel } from '@/hooks/usePusher';
-import { EVENTS } from '@/lib/pusher-client';
+import { EVENTS, type RealtimeEvent } from '@/lib/realtime';
+import { broadcastBoardEvent } from '@/lib/realtimeClient';
 import { updateUserRole, updateUserName, fetchBoardBySlug, joinBoard } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import JoinBoardDialog from '@/components/JoinBoardDialog';
@@ -70,7 +71,9 @@ export default function BoardPage() {
     if (!user) return null;
     return { email: user.email, name: user.name };
   }, [user]);
-  const { onlineUsers } = usePresenceChannel(presenceInfo);
+  // Presence is authorized against membership, so join first.
+  const presenceBoardId = user && board?.members?.includes(user._id) ? board._id : undefined;
+  const { onlineUsers } = usePresenceChannel(presenceInfo, presenceBoardId);
 
   // Load user from session
   useEffect(() => {
@@ -161,17 +164,10 @@ export default function BoardPage() {
 
   const durationDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const broadcastEvent = useCallback(async (eventName: string, data: Record<string, unknown>) => {
-    try {
-      await fetch('/api/pusher/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventName, data, boardId: board?._id }),
-      });
-    } catch (error) {
-      console.error('Failed to broadcast event:', error);
-    }
-  }, [board?._id]);
+  const broadcastEvent = useCallback(
+    (eventName: RealtimeEvent, data: Record<string, unknown>) => broadcastBoardEvent(board?._id, eventName, data, user?.email),
+    [board?._id, user?.email],
+  );
 
   const handleTimerChange = useCallback((minutes: number) => {
     setTimerSettings((prev) => ({ ...prev, durationMinutes: minutes }));
@@ -363,7 +359,7 @@ export default function BoardPage() {
             />
           )}
           {currentView === 'history' && <HistoryView boardId={board?._id} />}
-          {currentView === 'wiki' && <WikiView boardSlug={boardSlug} userEmail={(sessionUser ?? user).email} />}
+          {currentView === 'wiki' && <WikiView boardSlug={boardSlug} boardId={board?._id} userEmail={(sessionUser ?? user).email} />}
           {currentView === 'reports' && <ReportsView boardSlug={boardSlug} userEmail={(sessionUser ?? user).email} />}
           {currentView === 'bugs' && <BugsView filters={bugFilters} />}
           {currentView === 'changelog' && <ChangelogView />}

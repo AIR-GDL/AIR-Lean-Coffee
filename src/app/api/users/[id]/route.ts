@@ -1,9 +1,18 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import User from '@/models/User';
-import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
+import Board from '@/models/Board';
 
 const MAX_NAME_LENGTH = 60;
+
+
+/** Boards where the user is a member or an admin, to scope user events. */
+async function boardIdsOf(userId: mongoose.Types.ObjectId | string) {
+  const boards = await Board.find({ $or: [{ members: userId }, { admins: userId }] }).select('_id').lean();
+  return boards.map((board) => board._id.toString());
+}
 
 export async function PATCH(
   request: NextRequest,
@@ -72,9 +81,7 @@ export async function PATCH(
     // Strip legacy isAdmin field
     await User.updateOne({ _id: user._id }, { $unset: { isAdmin: '' } });
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.USER_UPDATED, {
-      user,
-    });
+    await triggerBoardEvent(await boardIdsOf(user._id), EVENTS.USER_UPDATED, { userId: user._id.toString() });
 
     return NextResponse.json(user, { status: 200 });
   } catch (error) {
@@ -102,7 +109,8 @@ export async function DELETE(
       );
     }
 
-    // Delete user
+    // Read the user's boards before the user is gone, to notify them.
+    const boardIds = mongoose.isValidObjectId(id) ? await boardIdsOf(id) : [];
     const result = await User.findByIdAndDelete(id);
 
     if (!result) {
@@ -112,9 +120,7 @@ export async function DELETE(
       );
     }
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.USER_DELETED, {
-      userId: id,
-    });
+    await triggerBoardEvent(boardIds, EVENTS.USER_DELETED, { userId: id });
 
     return NextResponse.json(
       { message: 'User deleted successfully' },

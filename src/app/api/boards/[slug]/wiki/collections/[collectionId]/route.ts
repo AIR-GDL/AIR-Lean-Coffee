@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import { getBoardAccess } from '@/lib/boardAccess';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 import { isDuplicateKeyError, validateCollectionInput } from '@/lib/wikiValidation';
 import Topic from '@/models/Topic';
 import WikiCollection from '@/models/WikiCollection';
@@ -26,6 +27,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       { new: true, runValidators: true },
     );
     if (!collection) return NextResponse.json({ error: 'Collection not found' }, { status: 404 });
+    await triggerBoardEvent(access.board._id, EVENTS.WIKI_UPDATED, {});
     return NextResponse.json(collection);
   } catch (error) {
     if (isDuplicateKeyError(error)) {
@@ -54,6 +56,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       { boardId: access.board._id, wikiCollectionId: deleted._id },
       { $set: { wikiCollectionId: null } },
     );
+    await triggerBoardEvent(access.board._id, EVENTS.WIKI_UPDATED, {});
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error('Error deleting wiki collection:', error);

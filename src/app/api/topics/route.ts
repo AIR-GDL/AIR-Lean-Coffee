@@ -3,7 +3,7 @@ import { sanitizeTopicLinks } from '@/lib/topicLinks';
 import { sanitizeTopicHtml } from '@/lib/richText';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
-import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 
 export async function GET(request: NextRequest) {
   try {
@@ -55,10 +55,7 @@ export async function POST(request: NextRequest) {
       status: 'to-discuss',
     });
 
-    const channelName = `${CHANNELS.LEAN_COFFEE}-${boardId}`;
-    await pusherServer?.trigger(channelName, EVENTS.TOPIC_CREATED, {
-      topic,
-    });
+    await triggerBoardEvent(boardId, EVENTS.TOPIC_CREATED, { topicId: topic._id.toString() });
 
     return NextResponse.json(topic, { status: 201 });
   } catch (error) {

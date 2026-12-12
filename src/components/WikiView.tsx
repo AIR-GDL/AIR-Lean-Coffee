@@ -32,6 +32,8 @@ import { isEmptyRichText, toPlainText } from '@/lib/richText';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { downloadBlob } from '@/lib/wrappedCanvas';
+import { EVENTS } from '@/lib/realtime';
+import { useBoardChannel } from '@/hooks/useBoardChannel';
 import { buildPageMarkdown, buildWikiZip, pageFileName, slugify } from '@/lib/wikiMarkdown';
 import { DialogHeading, DialogSubject } from '@/components/DialogHeading';
 import { RichTextContent } from '@/components/RichTextContent';
@@ -63,6 +65,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 interface WikiViewProps {
   boardSlug?: string;
+  boardId?: string;
   userEmail: string;
 }
 
@@ -382,7 +385,7 @@ function PageDetail({
 /* View                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function WikiView({ boardSlug, userEmail }: WikiViewProps) {
+export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProps) {
   const [data, setData] = useState<WikiResponse | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>({ kind: 'all' });
@@ -394,6 +397,9 @@ export default function WikiView({ boardSlug, userEmail }: WikiViewProps) {
 
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(() => setReloadKey((key) => key + 1), []);
+
+  // Someone else edited the wiki: reload it.
+  useBoardChannel(boardId, { [EVENTS.WIKI_UPDATED]: load });
 
   useEffect(() => {
     if (!boardSlug) return;

@@ -4,7 +4,7 @@ import { sanitizeTopicHtml } from '@/lib/richText';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 import User from '@/models/User';
-import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 
 export async function PUT(
   request: NextRequest,
@@ -78,20 +78,32 @@ export async function PUT(
         await user.save();
       }
 
-      const channelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
-      await pusherServer?.trigger(channelName, EVENTS.TOPIC_UPDATED, {
-        topic,
-      });
-      await pusherServer?.trigger(channelName, EVENTS.USER_UPDATED, {
-        user,
-      });
+      await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_UPDATED, { topicId: id });
+      await triggerBoardEvent(topic.boardId, EVENTS.USER_UPDATED, { userId: user._id.toString() });
 
       return NextResponse.json({ topic, user }, { status: 200 });
     }
 
     // Check if this is a status change
     if (body.status) {
-      const { status, discussionStartTime, discussionDurationMinutes } = body;
+      const { status, discussionStartTime, discussionDurationMinutes, discussionExtraSeconds } = body;
+      const MAX_EXTRA_SECONDS = 60 * 60;
+      if (
+        discussionExtraSeconds !== undefined &&
+        discussionExtraSeconds !== null &&
+        (typeof discussionExtraSeconds !== 'number' ||
+          !Number.isInteger(discussionExtraSeconds) ||
+          discussionExtraSeconds < 1 ||
+          discussionExtraSeconds > MAX_EXTRA_SECONDS)
+      ) {
+        return NextResponse.json({ error: `discussionExtraSeconds must be 1 to ${MAX_EXTRA_SECONDS} or null` }, { status: 400 });
+      }
+      if (
+        body.totalTimeDiscussed !== undefined &&
+        (typeof body.totalTimeDiscussed !== 'number' || !Number.isFinite(body.totalTimeDiscussed) || body.totalTimeDiscussed < 0)
+      ) {
+        return NextResponse.json({ error: 'totalTimeDiscussed must be a non-negative number' }, { status: 400 });
+      }
 
       if (!['to-discuss', 'discussing', 'discussed'].includes(status)) {
         return NextResponse.json(
@@ -125,6 +137,14 @@ export async function PUT(
 
       // Update status
       topic.status = status;
+
+      // Extra time only applies to the running discussion: a fresh start or a
+      // finished topic clears it, and an add-time request sets it.
+      if (status !== 'discussing') {
+        topic.discussionExtraSeconds = null;
+      } else if (discussionStartTime !== undefined) {
+        topic.discussionExtraSeconds = typeof discussionExtraSeconds === 'number' ? discussionExtraSeconds : null;
+      }
       
       // Update discussionStartTime if provided (when changing to 'discussing')
       if (discussionStartTime !== undefined) {
@@ -155,22 +175,18 @@ export async function PUT(
       await topic.save();
 
       // Trigger appropriate Pusher events based on status change
-      const channelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
       if (status === 'discussing' && discussionStartTime) {
-        await pusherServer?.trigger(channelName, EVENTS.DISCUSSION_STARTED, {
+        await triggerBoardEvent(topic.boardId, EVENTS.DISCUSSION_STARTED, {
           topicId: id,
-          startTime: discussionStartTime,
-          durationMinutes: discussionDurationMinutes,
+          startTime: new Date(discussionStartTime).getTime(),
+          durationMinutes: topic.discussionDurationMinutes,
+          extraSeconds: topic.discussionExtraSeconds ?? null,
         });
       } else if (status === 'discussed') {
-        await pusherServer?.trigger(channelName, EVENTS.DISCUSSION_FINISHED, {
-          topicId: id,
-        });
+        await triggerBoardEvent(topic.boardId, EVENTS.DISCUSSION_FINISHED, { topicId: id });
       }
 
-      await pusherServer?.trigger(channelName, EVENTS.TOPIC_UPDATED, {
-        topic,
-      });
+      await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_UPDATED, { topicId: id });
 
       return NextResponse.json(topic, { status: 200 });
     }
@@ -192,10 +208,7 @@ export async function PUT(
       );
     }
 
-    const updateChannelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
-    await pusherServer?.trigger(updateChannelName, EVENTS.TOPIC_UPDATED, {
-      topic,
-    });
+    await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_UPDATED, { topicId: id });
 
     return NextResponse.json(topic, { status: 200 });
   } catch (error) {
@@ -225,10 +238,7 @@ export async function DELETE(
       );
     }
 
-    const deleteChannelName = `${CHANNELS.LEAN_COFFEE}-${topic.boardId}`;
-    await pusherServer?.trigger(deleteChannelName, EVENTS.TOPIC_DELETED, {
-      topicId: id,
-    });
+    await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_DELETED, { topicId: id });
 
     return NextResponse.json(
       { message: 'Topic deleted successfully', topic },

@@ -46,22 +46,15 @@ Missing Pusher variables do not crash the app. Server code logs a warning and fa
 
 **Route layout.** Pages in `src/app/` are thin shells. The board page (`[boardSlug]/page.tsx`) switches between the board, history, and reports views in `src/components/`. The API lives in `src/app/api/`, one `route.ts` per resource. Route handlers follow one pattern: `await connectDB()`, do the work, trigger a Pusher event if the change is visible to others, then return JSON. Errors return `{ error }` with a status code. In Next 16, `params` is a Promise, so always `await params`.
 
-**Client data flow.** `src/lib/api.ts` is the single fetch layer for the client. Data hooks in `src/hooks/` (`useTopics`, `useUsers`) wrap it. Real-time hooks (`usePusher*`) subscribe to Pusher channels and update local state through callbacks. Both `PusherContext` and the hooks reach Pusher through `src/lib/pusher-client.ts`.
+**Client data flow.** `src/lib/api.ts` is the single fetch layer for the client. Data hooks in `src/hooks/` (`useTopics`, `useUsers`) wrap it. Real-time hooks (`usePusher*`) subscribe to Pusher channels and update local state through callbacks. Both `PusherContext` and the hooks reach Pusher through `src/lib/pusher-client.ts`, and `PusherContext` reference-counts subscriptions.
 
 **Database layer.** `src/lib/mongodb.ts` exports a cached `connectDB()`, reused across hot reloads and serverless invocations, with `bufferCommands: false`. Models in `src/models/` guard with `mongoose.models.X ||` to avoid recompilation errors in dev. `mongoose` is listed in `serverExternalPackages` in `next.config.ts`; keep it there.
 
 **Identity is client-side.** There is no server session. The signed-in user is stored in `sessionStorage` under `lean-coffee-user` (name and email). The client sends it to the server as the `X-User-Info` header for Pusher presence auth, and API bodies carry `email` or `requestedByEmail` fields. Treat every identity field the server receives as untrusted client input. Authorization checks such as board admin rights need to be validated against the database, not just against values the client sent.
 
-**Real-time (Pusher).** Two server-side Pusher modules exist: `src/lib/pusher-server.ts` (used by most routes, returns `null` without env vars) and `src/lib/pusher.ts` (used by `api/pusher/topics`). Event names and channel constants are duplicated between `pusher-server.ts` and `pusher-client.ts`; keep them in sync when adding events.
+**Real-time (Pusher).** Every board event travels on that board's channel, `lean-coffee-<boardId>`, and presence is per board, `presence-lean-coffee-<boardId>`. Channel and event names live only in `src/lib/realtime.ts`, which the server and the client both import. Routes publish with `triggerBoardEvent` from `src/lib/pusher-server.ts` after their write. Clients publish only unstored coordination events (`CLIENT_EVENTS`) through `POST /api/pusher/event`, which checks board membership in the database. Components listen with `useBoardChannel(boardId, handlers)`. See the `lc-realtime-pusher` skill before adding an event.
 
-Channel naming is inconsistent across code paths, so check before adding a new event:
-- `POST /api/topics` and `POST /api/pusher/event` publish to `lean-coffee-<boardId>`.
-- `usePusher` subscribes to the unscoped `lean-coffee` channel.
-- `usePusherTopics` subscribes to `topics-<boardId>`, and `/api/pusher/topics` publishes to whatever channel the client sends.
-
-Confirm which channel a subscriber actually receives on before assuming an event will arrive.
-
-**Timer and voting state.** Timer state is persisted on the `Topic` document (`discussionStartTime`, `discussionDurationMinutes`, `totalTimeDiscussed`, `finalVotes`) so a reload can recover a running discussion. Board settings (including timer duration) are read and written through `api/settings`, which is board-scoped. Votes are per user email (`votedBy`), with 3 votes per user.
+**Timer and voting state.** Timer state is persisted on the `Topic` document (`discussionStartTime`, `discussionDurationMinutes`, `discussionExtraSeconds`, `totalTimeDiscussed`, `finalVotes`) so a reload can recover a running discussion. Board settings (including timer duration) are read and written through `api/settings`, which is board-scoped. Votes are per user email (`votedBy`), with 3 votes per user.
 
 **Versioning.** `package.json` version and `src/lib/version.ts` (`APP_VERSION`) must match. `CHANGELOG.md` is the release log, with one section per version.
 
