@@ -79,11 +79,34 @@ export async function joinBoard(slug: string, data: JoinBoardRequest): Promise<B
   return response.json();
 }
 
-// Updates the board name, its "who can join" email domains and/or its password. Only board admins can call this.
+export interface BoardSlugAvailability {
+  slug: string;
+  isValid: boolean;
+  isAvailable: boolean;
+  reason?: string;
+}
+
+// Checks whether a custom board link can be used. Pass boardId to ignore that board's own link.
+export async function checkBoardSlugAvailability(slug: string, boardId?: string): Promise<BoardSlugAvailability> {
+  const params = new URLSearchParams({ slug });
+  if (boardId) params.set('boardId', boardId);
+  const response = await fetch(`/api/boards/slug-availability?${params}`, {
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Could not check the board link');
+  }
+
+  return response.json();
+}
+
+// Updates the board name, its custom link, its "who can join" email domains and/or its password. Only board admins can call this.
 // A password of null removes it.
 export async function updateBoardSettings(
   slug: string,
-  changes: { name?: string; allowedEmailDomains?: string[]; password?: string | null },
+  changes: { name?: string; slug?: string; allowedEmailDomains?: string[]; password?: string | null },
 ): Promise<Board> {
   const response = await fetch(`/api/boards/${slug}`, {
     method: 'PATCH',

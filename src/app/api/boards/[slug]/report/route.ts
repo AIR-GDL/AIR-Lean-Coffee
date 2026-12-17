@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import { requireSessionUser } from '@/lib/server/session';
-import Board from '@/models/Board';
 import Topic from '@/models/Topic';
 import AppSettings from '@/models/AppSettings';
 import User from '@/models/User';
@@ -9,6 +8,7 @@ import { REPORT_RANGES, buildBoardReport, type ReportTopic } from '@/lib/boardRe
 import { getMaxRoundSeconds } from '@/lib/discussionTime';
 import { findNameByEmail } from '@/lib/server/userNames';
 import type { BoardReportRange } from '@/types';
+import { findBoardBySlug } from '@/lib/server/boardSlugs';
 
 /**
  * Board activity report for a time range. The requester is the signed-in user from
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: `range must be one of ${REPORT_RANGES.join(', ')}` }, { status: 400 });
     }
 
-    const board = await Board.findOne({ slug }).lean();
+    const board = await findBoardBySlug(slug);
     if (!board) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }

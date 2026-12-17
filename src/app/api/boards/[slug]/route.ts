@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/mongodb';
 import { isBoardAdmin, isBoardMember, normalizeEmailDomains } from '@/lib/boardAccess';
+import { addPreviousBoardSlug, validateBoardSlug } from '@/lib/boardSlug';
+import { findBoardBySlug, checkBoardSlugAvailability } from '@/lib/server/boardSlugs';
 import { getSessionUser, requireSessionUser } from '@/lib/server/session';
+import { EVENTS } from '@/lib/realtime';
+import { triggerBoardEvent } from '@/lib/pusher-server';
 import Board from '@/models/Board';
 
 /**
@@ -18,7 +22,7 @@ export async function GET(
     await connectDB();
     const { slug } = await params;
 
-    const board = await Board.findOne({ slug }).lean();
+    const board = await findBoardBySlug(slug);
 
     if (!board) {
       return NextResponse.json(
@@ -63,7 +67,8 @@ const MIN_BOARD_PASSWORD_LENGTH = 3;
 const MAX_BOARD_PASSWORD_LENGTH = 100;
 
 /**
- * Updates the board name, its "who can join" email domains and its password. Only board admins can call this.
+ * Updates the board name, its custom link, its "who can join" email domains and its password. Only board admins can call this.
+ * `slug` is a new custom link. The old link moves to `previousSlugs` and open pages are told through a board-updated event.
  * `password` is a string to set or change it, `null` to remove it, and absent to leave it unchanged.
  * Any other body field is ignored. The password hash is never returned.
  */
@@ -78,7 +83,7 @@ export async function PATCH(
     const me = auth.user;
     const { slug } = await params;
 
-    const board = await Board.findOne({ slug }).select('_id').lean();
+    const board = await findBoardBySlug(slug);
     if (!board) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
@@ -96,9 +101,30 @@ export async function PATCH(
     }
     const payload = body as Record<string, unknown>;
 
-    const update: { name?: string; allowedEmailDomains?: string[]; password?: string } = {};
+    const update: { name?: string; slug?: string; previousSlugs?: string[]; allowedEmailDomains?: string[]; password?: string } = {};
     const hasPasswordChange = payload.password !== undefined;
     const shouldRemovePassword = payload.password === null;
+    let changedSlug: string | undefined;
+
+    if (payload.slug !== undefined) {
+      if (typeof payload.slug !== 'string') {
+        return NextResponse.json({ error: 'Board link must be text' }, { status: 400 });
+      }
+      const validation = validateBoardSlug(payload.slug);
+      if (!validation.isValid) {
+        return NextResponse.json({ error: `Board link: ${validation.reason}` }, { status: 400 });
+      }
+      if (validation.slug !== board.slug) {
+        const availability = await checkBoardSlugAvailability(validation.slug, String(board._id));
+        if (!availability.isAvailable) {
+          return NextResponse.json({ error: availability.reason ?? 'This link is already taken' }, { status: 409 });
+        }
+        changedSlug = validation.slug;
+        update.slug = changedSlug;
+        // Stored as a whole list: MongoDB rejects $pull and $push on the same field in one update.
+        update.previousSlugs = addPreviousBoardSlug(board.previousSlugs ?? [], board.slug, changedSlug);
+      }
+    }
 
     if (payload.name !== undefined) {
       if (typeof payload.name !== 'string' || payload.name.trim().length === 0 || payload.name.trim().length > 80) {
@@ -136,6 +162,10 @@ export async function PATCH(
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
 
+    if (changedSlug) {
+      await triggerBoardEvent(updated._id, EVENTS.BOARD_UPDATED, { slug: changedSlug });
+    }
+
     return NextResponse.json(
       {
         ...updated,
@@ -146,6 +176,9 @@ export async function PATCH(
       { status: 200 }
     );
   } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+      return NextResponse.json({ error: 'This link is already taken' }, { status: 409 });
+    }
     console.error('Error in PATCH /api/boards/[slug]:', error);
     return NextResponse.json(
       { error: 'Failed to update board' },

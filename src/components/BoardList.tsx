@@ -164,10 +164,11 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
     }
   };
 
-  const handleCreateBoard = async (name: string, password?: string) => {
+  const handleCreateBoard = async (name: string, password?: string, slug?: string) => {
     const newBoard = await createBoard({
       name,
       password,
+      slug,
     });
     router.push(`/${newBoard.slug}`);
   };

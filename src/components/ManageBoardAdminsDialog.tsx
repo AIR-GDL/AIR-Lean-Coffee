@@ -1,12 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
-import { ChevronsUpDown, Crown, KeyRound, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
+import { ChevronsUpDown, Copy, Crown, KeyRound, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
 import { DialogHeading } from '@/components/DialogHeading';
 import { PasswordInput } from '@/components/auth/PasswordInput';
+import { BoardLinkField } from '@/components/BoardLinkField';
+import { getBoardSlugBlockReason, useBoardSlugAvailability } from '@/hooks/useBoardSlugAvailability';
 import { Board, BoardAdminSummary, User } from '@/types';
 import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin, updateBoardSettings } from '@/lib/api';
+import { normalizeBoardSlug } from '@/lib/boardSlug';
+import { renameBoardUsage } from '@/lib/boardUsage';
 import { toast } from '@/lib/toast';
 import { EmailDomainsField } from '@/components/EmailDomainsField';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -87,6 +92,85 @@ function JoinRestrictionSection({ board, onUpdated }: { board: Board; onUpdated:
           </Button>
         </div>
       )}
+    </section>
+  );
+}
+
+function BoardLinkSection({ board, onUpdated }: { board: Board; onUpdated: () => void }) {
+  const router = useRouter();
+  // Local copy: the dialog's board prop is a snapshot that the board list does not refresh.
+  const [currentSlug, setCurrentSlug] = useState(board.slug);
+  const [value, setValue] = useState(board.slug);
+  const [isSaving, setIsSaving] = useState(false);
+  const status = useBoardSlugAvailability(value, board._id);
+  const isDirty = normalizeBoardSlug(value) !== currentSlug;
+  const blockReason = isDirty ? getBoardSlugBlockReason(status) : null;
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!isDirty || blockReason || status.state !== 'available') return;
+
+    const previousSlug = currentSlug;
+    setIsSaving(true);
+    try {
+      const updated = await updateBoardSettings(currentSlug, { slug: status.slug });
+      setCurrentSlug(updated.slug);
+      setValue(updated.slug);
+      renameBoardUsage(previousSlug, updated.slug);
+      toast.success('Board link updated', { description: `/${updated.slug}` });
+      if (window.location.pathname === `/${previousSlug}`) {
+        router.replace(`/${updated.slug}`);
+      }
+      onUpdated();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update the board link');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCopyLink = () => {
+    const url = `${window.location.origin}/${currentSlug}`;
+    navigator.clipboard
+      .writeText(url)
+      .then(() => toast.success('Board link copied', { description: url }))
+      .catch(() => toast.error('Could not copy the link.'));
+  };
+
+  return (
+    <section aria-label="Board link" className="flex flex-col gap-2">
+      <form onSubmit={handleSave} noValidate className="flex flex-col gap-2">
+        <BoardLinkField
+          id="board-custom-link-settings"
+          label="Board link"
+          value={value}
+          onChange={setValue}
+          status={status}
+          currentSlug={currentSlug}
+          idleHint="Enter a link to change it."
+          disabled={isSaving}
+        />
+        <p className="text-muted-foreground text-xs">
+          The old links keep working and redirect to this one.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={handleCopyLink} disabled={isSaving}>
+            <Copy aria-hidden="true" />
+            Copy link
+          </Button>
+          {isDirty && (
+            <>
+              <Button type="button" variant="ghost" onClick={() => setValue(currentSlug)} disabled={isSaving}>
+                Discard
+              </Button>
+              <Button type="submit" disabled={isSaving || Boolean(blockReason) || status.state !== 'available'}>
+                {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {isSaving ? 'Saving...' : 'Save link'}
+              </Button>
+            </>
+          )}
+        </div>
+      </form>
     </section>
   );
 }
@@ -455,6 +539,8 @@ export default function ManageBoardAdminsDialog({
             </FieldDescription>
             {error && <FieldError>{error}</FieldError>}
           </Field>
+
+          <BoardLinkSection key={`${board._id}-link`} board={board} onUpdated={onUpdated} />
 
           <JoinRestrictionSection key={`${board.slug}-join`} board={board} onUpdated={onUpdated} />
 

@@ -27,6 +27,8 @@ export const EVENTS = {
   USER_DELETED: 'user-deleted',
   // Wiki
   WIKI_UPDATED: 'wiki-updated',
+  // Board settings
+  BOARD_UPDATED: 'board-updated',
 } as const;
 
 export type RealtimeEvent = (typeof EVENTS)[keyof typeof EVENTS];

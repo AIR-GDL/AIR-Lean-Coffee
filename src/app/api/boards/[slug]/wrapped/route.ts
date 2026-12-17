@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import { requireSessionUser } from '@/lib/server/session';
-import Board from '@/models/Board';
 import Topic from '@/models/Topic';
 import AppSettings from '@/models/AppSettings';
 import User from '@/models/User';
@@ -9,6 +8,7 @@ import { buildWrapped, getPeriodLabel, getPeriodRange, type WrappedTopic } from 
 import { getMaxRoundSeconds } from '@/lib/discussionTime';
 import { findNameByEmail } from '@/lib/server/userNames';
 import type { WrappedResponse } from '@/types';
+import { findBoardBySlug } from '@/lib/server/boardSlugs';
 
 const MIN_YEAR = 2020;
 
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'month must be between 1 and 12' }, { status: 400 });
     }
 
-    const board = await Board.findOne({ slug }).lean();
+    const board = await findBoardBySlug(slug);
     if (!board) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }

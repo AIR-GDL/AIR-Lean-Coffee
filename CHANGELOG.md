@@ -2,6 +2,12 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.1.0] - 17 Dec 2026
+
+### Added
+- Board admins can choose a custom board link such as `/air-gdl`. The link is checked live against the database, both when a board is created (optional "Custom link") and in the board settings ("Board link").
+- Old board links keep working after a change: they open the board and move to its current link. Open board pages follow the change automatically.
+
 ## [5.0.4] - 17 Dec 2026
 
 ### Fixed

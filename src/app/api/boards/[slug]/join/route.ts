@@ -5,6 +5,7 @@ import { requireSessionUser } from '@/lib/server/session';
 import { isEmailDomainAllowed } from '@/lib/boardAccess';
 import Board from '@/models/Board';
 import User from '@/models/User';
+import { findBoardBySlug } from '@/lib/server/boardSlugs';
 
 /** Joins the signed-in user to a board, validating the board password when one is set. */
 export async function POST(
@@ -20,7 +21,7 @@ export async function POST(
     const body = await request.json();
     const { password } = body;
 
-    const board = await Board.findOne({ slug });
+    const board = await findBoardBySlug(slug);
 
     if (!board) {
       return NextResponse.json(

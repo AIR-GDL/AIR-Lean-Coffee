@@ -31,6 +31,27 @@ export function recordBoardVisit(slug: string) {
   }
 }
 
+/** Moves a board's recent-visit record to its new link after the link changes. */
+export function renameBoardUsage(oldSlug: string, newSlug: string) {
+  if (typeof window === 'undefined' || !oldSlug || !newSlug || oldSlug === newSlug) return;
+  const usage = readUsage();
+  const previous = usage[oldSlug];
+  if (!previous) return;
+  const current = usage[newSlug];
+  usage[newSlug] = current
+    ? {
+        visits: current.visits + previous.visits,
+        lastVisitedAt: Math.max(current.lastVisitedAt, previous.lastVisitedAt),
+      }
+    : previous;
+  delete usage[oldSlug];
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(usage));
+  } catch {
+    // Storage full or blocked: the old record stays where it was.
+  }
+}
+
 /** Sorts boards by most recent visit, then by visit count, keeping the original order otherwise. */
 export function sortBoardsByUsage<T extends { slug: string }>(boards: T[]): T[] {
   const usage = readUsage();
