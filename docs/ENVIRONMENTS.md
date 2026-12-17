@@ -120,7 +120,7 @@ The migration never deletes documents. It stops without writing when two app use
 The copy script takes a source, a target, and an optional `--dry-run` flag:
 
 ```bash
-bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production]
+bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production] [--replace]
 ```
 
 | Item | Behavior |
@@ -129,7 +129,9 @@ bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-produ
 | Targets | `lean-coffee-develop`, `lean-coffee-staging`. `lean-coffee` (production) only from `air-lean-coffee`, and only with `--allow-production`. `air-lean-coffee` is never a target. |
 | Connection string | Read from `MONGODB_URI` in the environment. The script does not read `.env.local` and never accepts a connection string as an argument. |
 | `--dry-run` | Prints the plan and source counts. Writes nothing and never prompts. For a production target it also reports the backup a real run would take. |
-| Non-empty develop or staging target | Refused with exit code 1. Nothing is restored. |
+| `--replace` | develop and staging only. When the target holds documents, it is dumped to `./backups/<target>-<UTC timestamp>/` (the copy aborts if the dump fails), then restored with `--drop`. `--dry-run` says whether this would happen. |
+| Non-empty develop or staging target | Refused with exit code 1 unless `--replace` is passed. Nothing is restored. The refusal names `--replace`. |
+| Count check | Every source collection must exist in the target with the same document count. Target collections the source does not have are listed and left in place; they do not fail the check. |
 | Non-empty production target | Backed up first, then replaced (`mongorestore --drop`). See the cutover section. |
 | Production confirmation | The operator types `lean-coffee` at an interactive prompt. A piped or non-interactive run is refused. |
 | Backup | `./backups/lean-coffee-<UTC timestamp>/`, created by `mongodump` before the restore. The path is printed. The copy aborts if the backup fails. The folder is git-ignored and holds real data: delete it by hand when it is no longer needed. |
@@ -326,7 +328,7 @@ Copy script refusals print `refused:` on stderr and exit with code 1. Usage erro
 | `refused: MONGODB_URI is not set in the environment.` | Export `MONGODB_URI` in the shell from the secret manager |
 | `refused: '<tool>' was not found on PATH...` | Install with `brew tap mongodb/brew && brew trust --formula mongodb/brew/mongodb-database-tools && brew install mongodb-database-tools`, or install `bun` |
 | `refused: mongodump does not accept --config...` or `refused: mongorestore does not accept --config...` | The installed tools are too old. Upgrade `mongodb-database-tools`. |
-| `refused: target '...' already contains documents...` | The target is not empty. Nothing was changed. Drop the copy database first if it must be rebuilt. |
+| `refused: target '...' already contains documents...` | The develop or staging target is not empty. Nothing was changed. Re-run with `--replace` to back it up and replace it. |
 | `error: ... failed with exit code ...` | A dump or restore failed. The redacted tool output follows, and the dump directory is kept. |
 | `error: per-collection counts differ...` | The restored counts do not match the source. The dump directory is kept. Do not use the target until the cause is found. |
 
@@ -368,11 +370,11 @@ Run these in a terminal at the repository root. Each `export` line takes its val
 
    ```bash
    export MONGODB_URI=<copy-staging-tmp connection string>
-   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --dry-run
-   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --replace --dry-run
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --replace
    ```
 
-   The staging target must be empty. For a rebuild, drop `lean-coffee-staging` first (see Rollback).
+   Run the dry run first. It reports whether a backup and replace would happen. `--replace` is needed because `lean-coffee-staging` already holds data from an earlier copy. A real run dumps the current staging database to `./backups/lean-coffee-staging-<UTC timestamp>/` (the copy aborts if that fails), then restores `air-lean-coffee` with `--drop`. Without `--replace` the script refuses a non-empty staging target.
 
 2. Migrate boards, using the staging runtime user:
 

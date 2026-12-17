@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # copy-database.sh: copy one MongoDB database into an environment database.
 #
-# Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production]
+# Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production] [--replace]
 #
 # The connection string is read from MONGODB_URI in the environment only. It is
 # never printed, never passed as an argument, and reaches mongodump and
@@ -11,6 +11,9 @@
 # Production is a target only for air-lean-coffee -> lean-coffee, and only with
 # --allow-production plus a typed confirmation of the target name at an
 # interactive prompt. --dry-run never prompts and never writes.
+#
+# develop and staging targets must be empty unless --replace is passed. With
+# --replace, a non-empty target is backed up first and then restored with --drop.
 #
 # Check order (design D4): arguments, target, source, tools, MONGODB_URI, then
 # any network call. Bash 3.2 compatible (macOS system bash).
@@ -26,6 +29,7 @@ SOURCE_DB=""
 TARGET_DB=""
 DRY_RUN=0
 ALLOW_PRODUCTION=0
+REPLACE=0
 BACKUP_DIR=""
 TARGET_POPULATED=0
 WORK_DIR=""
@@ -34,6 +38,7 @@ LOG_FILE=""
 CONFIG_FILE=""
 SOURCE_COUNTS=""
 TARGET_COUNTS=""
+COMPARE_REPORT=""
 RESTORE_LOG_TAIL=""
 
 cleanup() {
@@ -51,11 +56,12 @@ trap 'exit 143' TERM
 
 print_usage() {
   cat <<'EOF'
-Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production]
+Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production] [--replace]
 
 Copies one MongoDB database into an environment database on the cluster named
-by MONGODB_URI. develop and staging targets must be empty. The production target
-(lean-coffee) may already hold data: it is backed up first and then replaced.
+by MONGODB_URI. A non-empty develop or staging target is refused unless --replace
+is passed; with --replace it is backed up first and then replaced. The production
+target (lean-coffee) may already hold data: it is backed up first and then replaced.
 
 Sources:  lean-coffee, air-lean-coffee (read only)
 Targets:  lean-coffee-develop, lean-coffee-staging
@@ -64,6 +70,8 @@ Targets:  lean-coffee-develop, lean-coffee-staging
 Runbook invocations:
   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --dry-run
   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging
+  bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --replace --dry-run
+  bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --replace
   bash scripts/copy-database.sh lean-coffee lean-coffee-develop --dry-run
   bash scripts/copy-database.sh lean-coffee lean-coffee-develop
   bash scripts/copy-database.sh air-lean-coffee lean-coffee --dry-run --allow-production
@@ -71,10 +79,15 @@ Runbook invocations:
 
 Options:
   --dry-run          Print the plan and source counts. Reads only, writes nothing, never prompts.
+                     Says whether a backup and replace would happen.
   --allow-production Required to use lean-coffee as the target. Production runs then ask you to
                      type "lean-coffee" at an interactive prompt. Before the restore, the current
                      lean-coffee is dumped to ./backups/lean-coffee-<UTC timestamp>/ and that path
                      is printed. The copy aborts if the backup fails.
+  --replace          develop and staging only. When the target holds documents, dump it to
+                     ./backups/<target>-<UTC timestamp>/ (the copy aborts if the dump fails), then
+                     restore with --drop. Without it a non-empty target is refused. Production
+                     always backs up and replaces, so this flag is not needed for it.
   -h, --help         Print this usage text.
 
 Environment:
@@ -113,12 +126,15 @@ parse_arguments() {
       --allow-production)
         ALLOW_PRODUCTION=1
         ;;
+      --replace)
+        REPLACE=1
+        ;;
       -h|--help)
         print_usage
         exit 0
         ;;
       -*)
-        echo "error: unknown option. Only --dry-run and --allow-production are accepted." >&2
+        echo "error: unknown option. Only --dry-run, --allow-production and --replace are accepted." >&2
         print_usage >&2
         exit 2
         ;;
@@ -274,8 +290,39 @@ format_counts() {
   printf '%s\n' "$1" | awk -F'\t' 'NF == 2 { printf "  %s: %s\n", $1, $2 }'
 }
 
-sorted_counts() {
-  printf '%s\n' "$1" | sort
+# Compares each source collection with the same-named target collection.
+# Writes one line per finding to COMPARE_REPORT: "mismatch: ..." lines fail the
+# check, "extra: ..." lines only list target collections that the source does not
+# have. Returns 1 when a source collection is missing from the target or differs.
+compare_counts() {
+  local status=0
+  COMPARE_REPORT="$(printf '%s\n' "$SOURCE_COUNTS" | TGT_COUNTS="$TARGET_COUNTS" awk -F'\t' '
+    BEGIN {
+      n = split(ENVIRON["TGT_COUNTS"], lines, "\n")
+      for (i = 1; i <= n; i++) {
+        if (split(lines[i], f, "\t") == 2) { tgt[f[1]] = f[2] + 0 }
+      }
+      bad = 0
+    }
+    NF == 2 {
+      seen[$1] = 1
+      if (!($1 in tgt)) {
+        print "mismatch: " $1 " is missing in the target"
+        bad++
+      } else if (tgt[$1] != $2 + 0) {
+        print "mismatch: " $1 " source=" $2 " target=" tgt[$1]
+        bad++
+      }
+    }
+    END {
+      for (name in tgt) {
+        if (!(name in seen)) {
+          print "extra: " name " exists only in the target (not compared)"
+        }
+      }
+      exit (bad > 0 ? 1 : 0)
+    }')" || status=$?
+  return "$status"
 }
 
 check_target_empty() {
@@ -292,9 +339,14 @@ check_target_empty() {
     return 0
   fi
 
-  if [[ "$populated" -gt 0 ]]; then
-    refuse "target '$TARGET_DB' already contains documents in $populated collection(s). Nothing was changed."
+  if [[ "$populated" -eq 0 ]]; then
+    return 0
   fi
+  if [[ "$REPLACE" -ne 1 ]]; then
+    refuse "target '$TARGET_DB' already contains documents in $populated collection(s). Nothing was changed. To back it up and replace it, re-run with --replace."
+  fi
+  # --replace: the existing target is backed up, then restored with --drop.
+  TARGET_POPULATED=1
 }
 
 print_plan() {
@@ -303,6 +355,10 @@ print_plan() {
   if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
     echo "  Target: $TARGET_DB (PRODUCTION; existing data is backed up, then replaced)"
     echo "Current production collections and document counts (will be backed up):"
+    format_counts "$TARGET_COUNTS"
+  elif [[ "$TARGET_POPULATED" -eq 1 ]]; then
+    echo "  Target: $TARGET_DB (--replace: existing data is backed up, then replaced)"
+    echo "Current target collections and document counts (will be backed up):"
     format_counts "$TARGET_COUNTS"
   else
     echo "  Target: $TARGET_DB (empty, verified)"
@@ -366,8 +422,10 @@ run_copy() {
   echo "Restoring into $TARGET_DB..."
   # Restore from the dump root with --nsInclude so the namespace rename applies.
   # Pointing --dir at the database subfolder made the rename match nothing.
-  # Production replaces its collections (--drop) because it was backed up first.
-  if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
+  # --drop replaces the target's collections. It runs for production always and for
+  # develop or staging only after a backup (TARGET_POPULATED). Target collections the
+  # source does not have are left in place.
+  if [[ "$TARGET_DB" == "$PRODUCTION_DB" || "$TARGET_POPULATED" -eq 1 ]]; then
     run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" --drop \
       --nsInclude="${SOURCE_DB}.*" \
       --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
@@ -379,8 +437,9 @@ run_copy() {
   RESTORE_LOG_TAIL="$(tail -n 8 "$LOG_FILE" | redact_stream)"
 
   TARGET_COUNTS="$(count_collections "$TARGET_DB")"
-  if [[ "$(sorted_counts "$TARGET_COUNTS")" != "$(sorted_counts "$SOURCE_COUNTS")" ]]; then
+  if ! compare_counts; then
     echo "error: per-collection counts differ between $SOURCE_DB and $TARGET_DB." >&2
+    printf '%s\n' "$COMPARE_REPORT" >&2
     echo "Last mongorestore output (redacted):" >&2
     printf '%s\n' "$RESTORE_LOG_TAIL" >&2
     echo "Source counts:" >&2
@@ -392,7 +451,11 @@ run_copy() {
 
   rm -rf "$DUMP_DIR"
   DUMP_DIR=""
-  echo "Copy complete: $SOURCE_DB -> $TARGET_DB. Per-collection counts match."
+  echo "Copy complete: $SOURCE_DB -> $TARGET_DB. Per-collection counts match for every source collection."
+  if printf '%s\n' "$COMPARE_REPORT" | grep -q '^extra: '; then
+    echo "Target collections not in the source (not compared, left in place):"
+    printf '%s\n' "$COMPARE_REPORT" | sed -n 's/^extra: \(.*\) exists only.*$/  \1/p'
+  fi
   format_counts "$TARGET_COUNTS"
 }
 
@@ -414,7 +477,9 @@ main() {
   print_plan
   if [[ "$DRY_RUN" -eq 1 ]]; then
     if [[ "$TARGET_POPULATED" -eq 1 ]]; then
-      echo "Dry run: a real run would first back up $TARGET_DB to ./backups/${TARGET_DB}-<UTC timestamp>/."
+      echo "Dry run: a real run would back up $TARGET_DB to ./backups/${TARGET_DB}-<UTC timestamp>/ and then replace it (restore with --drop)."
+    else
+      echo "Dry run: no backup would be made, because $TARGET_DB has no documents."
     fi
     echo "Dry run: nothing was dumped or written."
     exit 0
