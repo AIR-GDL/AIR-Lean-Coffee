@@ -467,9 +467,9 @@ export default function ManageBoardAdminsDialog({
             {error && <FieldError>{error}</FieldError>}
           </Field>
 
-          <JoinRestrictionSection key={board.slug} board={board} onUpdated={onUpdated} />
+          <JoinRestrictionSection key={`${board.slug}-join`} board={board} onUpdated={onUpdated} />
 
-          <BoardPasswordSection key={board.slug} board={board} onUpdated={onUpdated} />
+          <BoardPasswordSection key={`${board.slug}-password`} board={board} onUpdated={onUpdated} />
         </div>
       </DialogContent>
     </Dialog>
