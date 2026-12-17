@@ -13,19 +13,23 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { LayoutGrid } from 'lucide-react';
 import { DialogHeading } from '@/components/DialogHeading';
+import { BoardLinkField } from '@/components/BoardLinkField';
+import { getBoardSlugBlockReason, useBoardSlugAvailability } from '@/hooks/useBoardSlugAvailability';
 
 interface CreateBoardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate: (name: string, password?: string) => Promise<void>;
+  onCreate: (name: string, password?: string, slug?: string) => Promise<void>;
 }
 
 export default function CreateBoardDialog({ open, onOpenChange, onCreate }: CreateBoardDialogProps) {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [usePassword, setUsePassword] = useState(false);
+  const [customSlug, setCustomSlug] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const slugStatus = useBoardSlugAvailability(customSlug);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,13 +38,21 @@ export default function CreateBoardDialog({ open, onOpenChange, onCreate }: Crea
       return;
     }
 
+    const slugBlockReason = customSlug.trim() ? getBoardSlugBlockReason(slugStatus) : null;
+    if (slugBlockReason) {
+      setError(slugBlockReason);
+      return;
+    }
+
     setIsSubmitting(true);
     setError('');
     try {
-      await onCreate(name.trim(), usePassword ? password.trim() : undefined);
+      const chosenSlug = customSlug.trim() && slugStatus.state === 'available' ? slugStatus.slug : undefined;
+      await onCreate(name.trim(), usePassword ? password.trim() : undefined, chosenSlug);
       setName('');
       setPassword('');
       setUsePassword(false);
+      setCustomSlug('');
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create board');
@@ -71,6 +83,15 @@ export default function CreateBoardDialog({ open, onOpenChange, onCreate }: Crea
                 autoFocus
               />
             </div>
+            <BoardLinkField
+              id="board-custom-link"
+              label="Custom link (optional)"
+              value={customSlug}
+              onChange={setCustomSlug}
+              status={slugStatus}
+              placeholder="e.g. air-gdl"
+              disabled={isSubmitting}
+            />
             <div className="flex items-center space-x-2">
               <Checkbox
                 id="use-password"
