@@ -120,16 +120,19 @@ The migration never deletes documents. It stops without writing when two app use
 The copy script takes a source, a target, and an optional `--dry-run` flag:
 
 ```bash
-bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]
+bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production]
 ```
 
 | Item | Behavior |
 | --- | --- |
 | Sources | `lean-coffee`, `air-lean-coffee` (read only) |
-| Targets | `lean-coffee-develop`, `lean-coffee-staging` only |
+| Targets | `lean-coffee-develop`, `lean-coffee-staging`. `lean-coffee` (production) only from `air-lean-coffee`, and only with `--allow-production`. `air-lean-coffee` is never a target. |
 | Connection string | Read from `MONGODB_URI` in the environment. The script does not read `.env.local` and never accepts a connection string as an argument. |
-| `--dry-run` | Prints the plan and source counts. Still checks that the target is empty, and writes nothing. |
-| Non-empty target | Refused with exit code 1. Nothing is restored. |
+| `--dry-run` | Prints the plan and source counts. Writes nothing and never prompts. For a production target it also reports the backup a real run would take. |
+| Non-empty develop or staging target | Refused with exit code 1. Nothing is restored. |
+| Non-empty production target | Backed up first, then replaced (`mongorestore --drop`). See the cutover section. |
+| Production confirmation | The operator types `lean-coffee` at an interactive prompt. A piped or non-interactive run is refused. |
+| Backup | `./backups/lean-coffee-<UTC timestamp>/`, created by `mongodump` before the restore. The path is printed. The copy aborts if the backup fails. The folder is git-ignored and holds real data: delete it by hand when it is no longer needed. |
 | Exit codes | 0 success, 1 refused or failed, 2 usage error |
 
 Load `MONGODB_URI` into the shell from your secret manager before you run the script. Do not type the connection string into a command, and do not save it in a file inside the repository.
@@ -300,16 +303,24 @@ The app and the scripts print the error and exit with a non-zero status. The app
 | `MONGODB_DB_NAME must not be air-lean-coffee.` | The legacy database is configured | Set `MONGODB_DB_NAME` to the database for `APP_ENV` |
 | `MONGODB_DB_NAME does not match APP_ENV=...` | The two values disagree | Set `MONGODB_DB_NAME` to the expected name in the message |
 | `ERROR: This script writes to "<db>". Re-run with --confirm=<db>.` | The `--confirm` flag is missing or does not match | Add `--confirm=<db>` with the database named in the message |
-| `Could not load .env.local` | Scripts read `.env.local` from the repository root and exit when it is missing | Create `.env.local` from `.env.local.example`. Inline variables still override its values. |
+| `ERROR: MONGODB_URI is not set.` (migration scripts) | Neither the shell nor `.env.local` provides `MONGODB_URI` | Export it in the shell, or add it to `.env.local` |
 
-If the guard reports a value that you did not set in `.env.local`, check the shell for an exported `APP_ENV` or `MONGODB_DB_NAME` from an earlier session. Run `unset APP_ENV MONGODB_DB_NAME` and try again, or open a new shell.
+The migration scripts (`migrate-boards`, `rollback-boards`, `migrate-auth`) print the database target before the guard runs. The target lists the database name, `APP_ENV`, and the URI host, each with its origin (`shell` or `.env.local`). The URI is never printed.
+
+Precedence: a variable exported in the shell always wins. `.env.local` only fills variables that are missing or empty, and a missing `.env.local` is allowed when the variables come from the shell.
+
+If the guard reports a value that you did not set in `.env.local`, check the shell for an exported `APP_ENV` or `MONGODB_DB_NAME` from an earlier session. The target printout shows `(from shell)` for those. Run `unset APP_ENV MONGODB_DB_NAME` and try again, or open a new shell.
 
 Copy script refusals print `refused:` on stderr and exit with code 1. Usage errors exit with code 2.
 
 | Refusal | Cause |
 | --- | --- |
 | `refused: 'lean-coffee' is a protected database...` or `refused: 'air-lean-coffee' is a protected database...` | The target is a protected database |
-| `refused: target must be lean-coffee-develop or lean-coffee-staging, got '...'` | The target is not an allowed copy target |
+| `refused: target must be lean-coffee-develop, lean-coffee-staging or lean-coffee (with --allow-production), got '...'` | The target is not an allowed copy target |
+| `refused: 'lean-coffee' is the production database. Pass --allow-production...` | The production target was named without `--allow-production` |
+| `refused: the production target only accepts 'air-lean-coffee' as the source...` | Production was targeted from `lean-coffee` |
+| `refused: production copy needs an interactive terminal...` | A production run had no terminal for the typed confirmation |
+| `refused: confirmation did not match 'lean-coffee'...` | The typed confirmation was not exactly `lean-coffee` |
 | `refused: source must be lean-coffee or air-lean-coffee, got '...'` | The source is not an allowed source |
 | `refused: source and target are the same database.` | Source equals target |
 | `refused: MONGODB_URI is not set in the environment.` | Export `MONGODB_URI` in the shell from the secret manager |
@@ -318,3 +329,125 @@ Copy script refusals print `refused:` on stderr and exit with code 1. Usage erro
 | `refused: target '...' already contains documents...` | The target is not empty. Nothing was changed. Drop the copy database first if it must be rebuilt. |
 | `error: ... failed with exit code ...` | A dump or restore failed. The redacted tool output follows, and the dump directory is kept. |
 | `error: per-collection counts differ...` | The restored counts do not match the source. The dump directory is kept. Do not use the target until the cause is found. |
+
+## Release 5.0.0 cutover
+
+Release 5.0.0 moves production from `air-lean-coffee` to `lean-coffee`. It reads the database name from `MONGODB_DB_NAME`, guarded by `APP_ENV`. Version 2.0.1 in production still reads `air-lean-coffee`, so the production `MONGODB_URI` changes only at step D6, after the migrations have run on `lean-coffee`.
+
+Placeholders in this section are not values. Copy each connection string from the secret manager into the shell with `export MONGODB_URI=...`, and never paste it into a file, a ticket, or the chat. Replace `<...>` placeholders with your own values.
+
+### A. Atlas users
+
+1. Create `lean-coffee-production-app`: `readWrite` on `lean-coffee` only. This is the Production runtime user for 5.0.0.
+2. Create `copy-production-tmp`: `read` on `air-lean-coffee` and `readWrite` on `lean-coffee`. It is used only for the production copy and is deleted afterwards.
+3. Stop using the `atlasAdmin` user in the app. Every runtime and copy user lists one database.
+4. Save the current Production `MONGODB_URI` (the 2.0.1 `air-lean-coffee` user) in the secret manager before step D6. It is needed for rollback (step E).
+
+### B. Vercel Preview variables
+
+Set these in the Preview scope only. Do not change Production yet.
+
+| Variable | Preview value |
+| --- | --- |
+| `MONGODB_URI` | The `lean-coffee-staging-app` connection string |
+| `APP_ENV` | `staging` |
+| `MONGODB_DB_NAME` | `lean-coffee-staging` |
+| `BETTER_AUTH_SECRET` | New value, generated with `openssl rand -base64 32`, used by staging only |
+| `BETTER_AUTH_URL` | The stable branch URL of the Preview deployment, no trailing slash |
+| `EMAIL_PROVIDER` | `smtp` |
+| `EMAIL_FROM` | `<sender address>` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | `<SMTP settings from the secret manager>` |
+
+Also set the staging Pusher variables, as described in "Pusher setup". Redeploy the Preview after the variables change.
+
+### C. Staging rehearsal
+
+Run these in a terminal at the repository root. Each `export` line takes its value from the secret manager.
+
+1. Copy, using the copy user:
+
+   ```bash
+   export MONGODB_URI=<copy-staging-tmp connection string>
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --dry-run
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging
+   ```
+
+   The staging target must be empty. For a rebuild, drop `lean-coffee-staging` first (see Rollback).
+
+2. Migrate boards, using the staging runtime user:
+
+   ```bash
+   export MONGODB_URI=<lean-coffee-staging-app connection string>
+   export APP_ENV=staging
+   export MONGODB_DB_NAME=lean-coffee-staging
+   bun run migrate:boards --confirm=lean-coffee-staging
+   ```
+
+3. Migrate auth:
+
+   ```bash
+   bun run migrate:auth --dry-run
+   bun run migrate:auth --confirm=lean-coffee-staging --signup-domains=improving.com
+   ```
+
+4. Redeploy the Preview, then check it:
+   - Sign up with a test address. The verification email arrives at an `@improving.com` inbox (check spam).
+   - The board list shows the `default` board, and its topics and settings are visible.
+   - An existing admin keeps the admin role after signing in again.
+
+5. Remove the copy user's shell variable with `unset MONGODB_URI`.
+
+### D. Production cutover (quiet window)
+
+1. Announce the window in the team channel. Ask users to stop editing boards. Writes made to `air-lean-coffee` after the copy are not in `lean-coffee`.
+2. Dry run of the production copy, with the copy user:
+
+   ```bash
+   export MONGODB_URI=<copy-production-tmp connection string>
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee --dry-run --allow-production
+   ```
+
+   Check the counts against the counts of `air-lean-coffee`. The dry run reports whether a backup would be taken.
+3. Real copy:
+
+   ```bash
+   bash scripts/copy-database.sh air-lean-coffee lean-coffee --allow-production
+   ```
+
+   Type `lean-coffee` at the prompt. The script dumps the current `lean-coffee` to `./backups/lean-coffee-<UTC timestamp>/` first and prints that path. Record the path. The restore replaces `lean-coffee`, so the backup is the only copy of the previous production data. The script aborts before the restore if the backup fails.
+4. Migrate boards on `lean-coffee`, with the production runtime user:
+
+   ```bash
+   export MONGODB_URI=<lean-coffee-production-app connection string>
+   export APP_ENV=production
+   export MONGODB_DB_NAME=lean-coffee
+   bun run migrate:boards --confirm=lean-coffee
+   ```
+
+5. Migrate auth:
+
+   ```bash
+   bun run migrate:auth --dry-run
+   bun run migrate:auth --confirm=lean-coffee --signup-domains=improving.com
+   ```
+
+6. Set the Production scope in Vercel: `MONGODB_URI` to the `lean-coffee-production-app` connection string, `APP_ENV=production`, `MONGODB_DB_NAME=lean-coffee`, the new `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (the production URL), and the `EMAIL_*` and SMTP values. Do this now, not before, because 2.0.1 needs `air-lean-coffee`.
+7. Merge the release PR. Wait for the Production deployment to finish.
+8. Check production: the board list loads, a board's topics are visible, an admin keeps the admin role, and a test sign-up gets its verification email. Then open Settings, Appearance, and pick Coffee.
+9. Delete the `copy-staging-tmp` and `copy-production-tmp` users in Atlas. Delete the `backups/` folder only after the production check passes and the backup is no longer needed. Keep it until then.
+
+### E. Rollback
+
+Rollback needs no data restore, because `air-lean-coffee` is never written by 5.0.0.
+
+1. In Vercel, open Deployments and promote the previous 2.0.1 deployment.
+2. In the Production scope, restore the saved `MONGODB_URI` for `air-lean-coffee` from step A4. Redeploy.
+3. Data entered in production during 5.0.0 exists only in `lean-coffee`. Decide with the team whether to re-enter it in 2.0.1.
+
+### Board migration on re-run and on a fresh copy
+
+`migrate-boards` creates one board with the slug `default` and migrates the topics, settings, and users that do not have a board yet.
+
+- **Board `default` already exists:** the script prints that it is skipping, writes nothing, and exits successfully. Running it again on a migrated copy is safe.
+- **Fresh copy with no `default` board:** the script looks up `carlos.diaz@improving.com` and `raul.delgado@improving.com`. If either user is missing, it exits with code 1 before it writes anything. Otherwise it creates the board and updates the documents that lack a board reference.
+- **Partial earlier run:** the `default` check stops a second run before any write, so a run that stopped halfway is not finished by running again. Do not delete only the board and run again: topics already updated still point at the old board id. Instead, run the rollback on the same database with the same `APP_ENV` and `MONGODB_DB_NAME`, then run `migrate:boards` again. Staging and develop can also be dropped and copied again. For production, stop and ask the team before any change, and keep the backup from step D3.
