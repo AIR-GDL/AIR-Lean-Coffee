@@ -1,5 +1,8 @@
 'use client';
 
+import { getTopicLinks, toLinkTitleMap } from '@/lib/topicLinks';
+import { TopicLinkChips } from '@/components/TopicLinks';
+import { RichTextContent } from '@/components/RichTextContent';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Clock, User } from 'lucide-react';
@@ -10,24 +13,24 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { usePusherHistory } from '@/hooks/usePusherHistory';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 export default function HistoryPage() {
   const router = useRouter();
+  const { user, isLoading: isUserLoading } = useCurrentUser();
+  const isAuthenticated = Boolean(user);
   const [history, setHistory] = useState<Topic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null);
 
   useEffect(() => {
-    // Check authentication
-    const storedUser = sessionStorage.getItem('lean-coffee-user');
-    if (!storedUser) {
+    if (isUserLoading) return;
+    if (!isAuthenticated) {
       router.push('/');
       return;
     }
-    setIsAuthenticated(true);
     loadHistory();
-  }, [router]);
+  }, [router, isUserLoading, isAuthenticated]);
 
   // Subscribe to Pusher events for real-time updates
   usePusherHistory({
@@ -36,7 +39,9 @@ export default function HistoryPage() {
 
   const loadHistory = async () => {
     try {
-      const data = await fetchDiscussionHistory();
+      // Legacy page: no boardId available, fetch empty
+      // History is now accessed via /[boardSlug] sidebar
+      const data = await fetchDiscussionHistory('');
       // Show only archived topics (completed discussions)
       const filteredData = data.filter(topic => topic.archived === true);
       setHistory(filteredData);
@@ -87,7 +92,7 @@ export default function HistoryPage() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div className="flex-1">
-              <h1 className="text-3xl font-bold text-[#005596]">
+              <h1 className="text-3xl font-bold text-primary">
                 Discussion History
               </h1>
               <p className="text-sm text-muted-foreground mt-1">
@@ -117,7 +122,7 @@ export default function HistoryPage() {
             {history.map((topic) => (
               <Card
                 key={topic._id}
-                className="hover:shadow-md transition-shadow border-l-4 border-l-[#005596]"
+                className="hover:shadow-md transition-shadow border-l-4 border-l-primary"
               >
                 <CardContent className="p-6">
                   <div className="flex items-start justify-between gap-4">
@@ -126,8 +131,9 @@ export default function HistoryPage() {
                         {topic.title}
                       </h3>
                       {topic.description && (
-                        <p className="text-foreground/80 mb-3 whitespace-pre-wrap">{topic.description}</p>
+                        <RichTextContent value={topic.description} className="text-foreground/80 mb-3" />
                       )}
+                      <TopicLinkChips links={getTopicLinks(topic)} titles={toLinkTitleMap(topic.linkTitles)} className="mb-3" />
                       <Separator className="my-3" />
                       <div className="flex items-center gap-6 text-sm text-muted-foreground">
                         <div className="flex items-center gap-2">
@@ -140,7 +146,7 @@ export default function HistoryPage() {
                         </div>
                         {topic.votes > 0 && (
                           <Badge variant="secondary" className="gap-1">
-                            <span className="font-semibold text-[#005596]">
+                            <span className="font-semibold text-primary">
                               {topic.votes}
                             </span>
                             <span>vote{topic.votes !== 1 ? 's' : ''}</span>

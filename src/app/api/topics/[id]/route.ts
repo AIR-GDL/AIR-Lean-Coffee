@@ -1,32 +1,55 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
+import { sanitizeLinkTitles, sanitizeTopicLinks } from '@/lib/topicLinks';
+import { sanitizeTopicHtml } from '@/lib/richText';
+import { requireSessionUser } from '@/lib/server/session';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 import User from '@/models/User';
-import pusherServer, { CHANNELS, EVENTS } from '@/lib/pusher-server';
+import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
+import { isBoardMember } from '@/lib/boardAccess';
+
+// Fields a member may change through the general update. Everything else is ignored.
+const EDITABLE_TOPIC_FIELDS = ['title', 'description', 'links', 'linkTitles', 'archived'] as const;
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     await connectDB();
-    
+
     const { id } = await params;
     const body = await request.json();
 
+    if (!mongoose.isValidObjectId(id)) {
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+    }
+
+    // Load the topic first so every change is checked against its board.
+    const existingTopic = await Topic.findById(id).select('boardId').lean();
+
+    if (!existingTopic) {
+      return NextResponse.json(
+        { error: 'Topic not found' },
+        { status: 404 }
+      );
+    }
+
+    if (!(await isBoardMember(existingTopic.boardId, session.user._id))) {
+      return NextResponse.json({ error: 'Only board members can do this' }, { status: 403 });
+    }
+
     // Check if this is a vote action
     if (body.action === 'VOTE') {
-      const { userEmail } = body;
+      // The voter is the signed-in user, never an email sent by the browser.
+      const userEmailLower = session.user.email;
 
-      if (!userEmail) {
-        return NextResponse.json(
-          { error: 'User email is required for voting' },
-          { status: 400 }
-        );
-      }
-
-      // Find the user
-      const user = await User.findOne({ email: userEmail.toLowerCase() });
+      // Load the user document, which is saved below when votes change.
+      const user = await User.findById(session.user._id);
 
       if (!user) {
         return NextResponse.json(
@@ -46,7 +69,6 @@ export async function PUT(
       }
 
       // Check if user already voted on this topic (toggle vote)
-      const userEmailLower = userEmail.toLowerCase();
       const hasVoted = topic.votedBy.includes(userEmailLower);
 
       if (hasVoted) {
@@ -76,19 +98,32 @@ export async function PUT(
         await user.save();
       }
 
-      await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_UPDATED, {
-        topic,
-      });
-      await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.USER_UPDATED, {
-        user,
-      });
+      await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_UPDATED, { topicId: id });
+      await triggerBoardEvent(topic.boardId, EVENTS.USER_UPDATED, { userId: user._id.toString() });
 
       return NextResponse.json({ topic, user }, { status: 200 });
     }
 
     // Check if this is a status change
     if (body.status) {
-      const { status, discussionStartTime, discussionDurationMinutes } = body;
+      const { status, discussionStartTime, discussionDurationMinutes, discussionExtraSeconds } = body;
+      const MAX_EXTRA_SECONDS = 60 * 60;
+      if (
+        discussionExtraSeconds !== undefined &&
+        discussionExtraSeconds !== null &&
+        (typeof discussionExtraSeconds !== 'number' ||
+          !Number.isInteger(discussionExtraSeconds) ||
+          discussionExtraSeconds < 1 ||
+          discussionExtraSeconds > MAX_EXTRA_SECONDS)
+      ) {
+        return NextResponse.json({ error: `discussionExtraSeconds must be 1 to ${MAX_EXTRA_SECONDS} or null` }, { status: 400 });
+      }
+      if (
+        body.totalTimeDiscussed !== undefined &&
+        (typeof body.totalTimeDiscussed !== 'number' || !Number.isFinite(body.totalTimeDiscussed) || body.totalTimeDiscussed < 0)
+      ) {
+        return NextResponse.json({ error: 'totalTimeDiscussed must be a non-negative number' }, { status: 400 });
+      }
 
       if (!['to-discuss', 'discussing', 'discussed'].includes(status)) {
         return NextResponse.json(
@@ -122,6 +157,14 @@ export async function PUT(
 
       // Update status
       topic.status = status;
+
+      // Extra time only applies to the running discussion: a fresh start or a
+      // finished topic clears it, and an add-time request sets it.
+      if (status !== 'discussing') {
+        topic.discussionExtraSeconds = null;
+      } else if (discussionStartTime !== undefined) {
+        topic.discussionExtraSeconds = typeof discussionExtraSeconds === 'number' ? discussionExtraSeconds : null;
+      }
       
       // Update discussionStartTime if provided (when changing to 'discussing')
       if (discussionStartTime !== undefined) {
@@ -153,28 +196,47 @@ export async function PUT(
 
       // Trigger appropriate Pusher events based on status change
       if (status === 'discussing' && discussionStartTime) {
-        await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.DISCUSSION_STARTED, {
+        await triggerBoardEvent(topic.boardId, EVENTS.DISCUSSION_STARTED, {
           topicId: id,
-          startTime: discussionStartTime,
-          durationMinutes: discussionDurationMinutes,
+          startTime: new Date(discussionStartTime).getTime(),
+          durationMinutes: topic.discussionDurationMinutes,
+          extraSeconds: topic.discussionExtraSeconds ?? null,
         });
       } else if (status === 'discussed') {
-        await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.DISCUSSION_FINISHED, {
-          topicId: id,
-        });
+        await triggerBoardEvent(topic.boardId, EVENTS.DISCUSSION_FINISHED, { topicId: id });
       }
 
-      await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_UPDATED, {
-        topic,
-      });
+      await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_UPDATED, { topicId: id });
 
       return NextResponse.json(topic, { status: 200 });
     }
 
-    // General update
+    // General update: only whitelisted fields are written. Board, author, votes and votedBy
+    // can never change through this route, and any other body field is ignored.
+    const update: Record<string, unknown> = {};
+    for (const field of EDITABLE_TOPIC_FIELDS) {
+      if (body[field] !== undefined) update[field] = body[field];
+    }
+
+    if (update.title !== undefined && (typeof update.title !== 'string' || update.title.trim().length === 0)) {
+      return NextResponse.json({ error: 'title must be a non-empty string' }, { status: 400 });
+    }
+    if (update.archived !== undefined && typeof update.archived !== 'boolean') {
+      return NextResponse.json({ error: 'archived must be true or false' }, { status: 400 });
+    }
+
+    if (typeof update.description === 'string') update.description = sanitizeTopicHtml(update.description);
+    if (update.links !== undefined) update.links = sanitizeTopicLinks(update.links);
+    if (body.linkTitles !== undefined) {
+      const linksForTitles = (update.links as string[] | undefined) ?? (await Topic.findById(id).select('links').lean())?.links ?? [];
+      update.linkTitles = sanitizeLinkTitles(body.linkTitles, linksForTitles);
+    } else if (update.links !== undefined) {
+      const existing = (await Topic.findById(id).select('linkTitles').lean())?.linkTitles ?? [];
+      update.linkTitles = sanitizeLinkTitles(existing, update.links as string[]);
+    }
     const topic = await Topic.findByIdAndUpdate(
       id,
-      body,
+      update,
       { new: true, runValidators: true }
     );
 
@@ -185,9 +247,7 @@ export async function PUT(
       );
     }
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_UPDATED, {
-      topic,
-    });
+    await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_UPDATED, { topicId: id });
 
     return NextResponse.json(topic, { status: 200 });
   } catch (error) {
@@ -204,10 +264,31 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     await connectDB();
-    
+
     const { id } = await params;
-    
+
+    if (!mongoose.isValidObjectId(id)) {
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+    }
+
+    // Check the topic's board before deleting anything.
+    const existingTopic = await Topic.findById(id).select('boardId').lean();
+
+    if (!existingTopic) {
+      return NextResponse.json(
+        { error: 'Topic not found' },
+        { status: 404 }
+      );
+    }
+
+    if (!(await isBoardMember(existingTopic.boardId, session.user._id))) {
+      return NextResponse.json({ error: 'Only board members can do this' }, { status: 403 });
+    }
+
     const topic = await Topic.findByIdAndDelete(id);
 
     if (!topic) {
@@ -217,9 +298,7 @@ export async function DELETE(
       );
     }
 
-    await pusherServer?.trigger(CHANNELS.LEAN_COFFEE, EVENTS.TOPIC_DELETED, {
-      topicId: id,
-    });
+    await triggerBoardEvent(topic.boardId, EVENTS.TOPIC_DELETED, { topicId: id });
 
     return NextResponse.json(
       { message: 'Topic deleted successfully', topic },

@@ -1,5 +1,8 @@
 'use client';
 
+import { getTopicLinks, toLinkTitleMap } from '@/lib/topicLinks';
+import { TopicLinkChips } from '@/components/TopicLinks';
+import { RichTextContent } from '@/components/RichTextContent';
 import { useEffect, useState } from 'react';
 import { Clock, User } from 'lucide-react';
 import { Topic } from '@/types';
@@ -8,8 +11,13 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { ListSkeleton } from '@/components/ViewSkeletons';
 
-export default function HistoryView() {
+interface HistoryViewProps {
+  boardId?: string;
+}
+
+export default function HistoryView({ boardId }: HistoryViewProps) {
   const [history, setHistory] = useState<Topic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -19,7 +27,8 @@ export default function HistoryView() {
 
   const loadHistory = async () => {
     try {
-      const data = await fetchDiscussionHistory();
+      if (!boardId) return;
+      const data = await fetchDiscussionHistory(boardId);
       setHistory(data);
     } catch (error) {
       console.error('Failed to load history:', error);
@@ -53,11 +62,7 @@ export default function HistoryView() {
       </header>
 
       <main className="flex-1 overflow-auto min-h-0 p-4">
-        {isLoading && (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-xl font-semibold text-muted-foreground">Loading history...</div>
-          </div>
-        )}
+        {isLoading && <ListSkeleton rows={5} className="max-w-4xl mx-auto" />}
 
         {!isLoading && history.length === 0 && (
           <Card className="p-12 text-center">
@@ -87,8 +92,9 @@ export default function HistoryView() {
                         {topic.title}
                       </h3>
                       {topic.description && (
-                        <p className="text-foreground/80 mb-3 whitespace-pre-wrap">{topic.description}</p>
+                        <RichTextContent value={topic.description} className="text-foreground/80 mb-3" />
                       )}
+                      <TopicLinkChips links={getTopicLinks(topic)} titles={toLinkTitleMap(topic.linkTitles)} className="mb-3" />
                       <Separator className="my-3" />
                       <div className="flex items-center gap-6 text-sm text-muted-foreground flex-wrap">
                         <div className="flex items-center gap-2">
@@ -101,7 +107,7 @@ export default function HistoryView() {
                         </div>
                         {topic.votes > 0 && (
                           <Badge variant="secondary" className="gap-1">
-                            <span className="font-semibold text-[#005596]">
+                            <span className="font-semibold text-primary">
                               {topic.votes}
                             </span>
                             <span>vote{topic.votes !== 1 ? 's' : ''}</span>

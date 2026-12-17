@@ -65,7 +65,7 @@ export default function AppHeader({
           <div>
             <Image
               src="/lean_coffee_logo_long.svg"
-              alt="AIR Lean Coffee"
+              alt="Lean Coffee"
               width={150}
               height={45}
               priority
@@ -77,11 +77,11 @@ export default function AppHeader({
               <div className="flex items-center gap-6 px-4 py-2 bg-gray-50 rounded-lg border border-gray-200">
                 <div className="flex flex-col justify-center">
                   <p className="text-xs text-gray-500">Welcome</p>
-                  <p className="text-2xl font-bold" style={{ color: '#005596' }}>{user.name}</p>
+                  <p className="text-2xl font-bold" style={{ color: 'var(--primary-blue)' }}>{user.name}</p>
                 </div>
                 <div className="border-l border-gray-300 pl-6 flex flex-col justify-center">
                   <p className="text-xs text-gray-500">Votes Remaining</p>
-                  <p className="text-2xl font-bold" style={{ color: '#005596' }}>{user.votesRemaining}/3</p>
+                  <p className="text-2xl font-bold" style={{ color: 'var(--primary-blue)' }}>{user.votesRemaining}/3</p>
                 </div>
               </div>
             )}

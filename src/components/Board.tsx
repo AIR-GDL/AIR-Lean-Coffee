@@ -1,5 +1,9 @@
 'use client';
 
+import { ADD_TOPIC_EVENT, consumeAddTopicRequest } from '@/lib/boardUsage';
+import { getTopicLinks, mergeTopicLinks, fromLinkTitleMap, type LinkTitleMap } from '@/lib/topicLinks';
+import { TopicLinksField } from './TopicLinks';
+import { RichTextEditor } from './RichTextEditor';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DndContext, DragEndEvent, DragOverlay, pointerWithin, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { User, TimerSettings, ColumnType } from '@/types';
@@ -12,21 +16,16 @@ import TopicCard from './TopicCard';
 import Timer from './Timer';
 import confetti from 'canvas-confetti';
 import { useRouter } from 'next/navigation';
-import { Check } from 'lucide-react';
 import { useGlobalLoader } from '@/context/LoaderContext';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
+import { SearchTrigger } from '@/components/SearchTrigger';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -34,23 +33,26 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { EVENTS } from '@/lib/pusher-client';
-import { triggerTopicEvent } from '@/hooks/usePusherTopics';
-import { triggerTimerEvent } from '@/hooks/usePusherTimer';
-import { triggerUserEvent } from '@/hooks/usePusherUsers';
+import { EVENTS, type RealtimeEvent } from '@/lib/realtime';
+import { MessageSquarePlus, MessagesSquare, Play, Trash2, UserMinus, Users } from 'lucide-react';
+import { DialogHeading, DialogSubject } from './DialogHeading';
+import { beaconBoardEvent, broadcastBoardEvent } from '@/lib/realtimeClient';
+import { toast } from '@/lib/toast';
 import SettingsView from './SettingsView';
+import { BoardSkeleton } from './ViewSkeletons';
+import { AdminTimeUpDialog, TopicVoteDialog } from './TimeUpDialogs';
 
 interface BoardProps {
   user: User;
+  boardId?: string;
+  boardName?: string;
   onLogout: () => void;
   timerSettings: TimerSettings;
   setTimerSettings: (value: TimerSettings | ((val: TimerSettings) => TimerSettings)) => void;
-  setUser: React.Dispatch<React.SetStateAction<User | null>>;
+  /** Re-reads the signed-in user (roles, votes remaining) from the session. */
+  refreshUser: () => void;
   selectedParticipants: Set<string>;
   setSelectedParticipants: React.Dispatch<React.SetStateAction<Set<string>>>;
   isSelectMode: boolean;
@@ -81,10 +83,12 @@ const columnIdToStatus = (columnId: ColumnType): 'to-discuss' | 'discussing' | '
 
 export default function Board({ 
   user: initialUser, 
+  boardId,
+  boardName,
   onLogout, 
   timerSettings, 
   setTimerSettings,
-  setUser,
+  refreshUser,
   selectedParticipants,
   setSelectedParticipants,
   isSelectMode,
@@ -93,13 +97,26 @@ export default function Board({
   setShowDeleteParticipantsModal,
 }: BoardProps) {
   const router = useRouter();
-  const { topics, isLoading, mutate } = useTopics();
-  const { users, mutate: mutateUsers } = useUsers();
-  const { showLoader, hideLoader } = useGlobalLoader();
+  const { topics, isLoading, mutate } = useTopics(boardId);
+  const { users, mutate: mutateUsers } = useUsers(boardId);
+  const { hideLoader } = useGlobalLoader();
   const [user, setLocalUser] = useState<User>(initialUser);
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showAddTopicModal, setShowAddTopicModal] = useState(false);
+
+  // The command menu (⌘K) can ask the board to open Add Topic.
+  useEffect(() => {
+    const handleAddTopicRequest = () => {
+      if (consumeAddTopicRequest()) setShowAddTopicModal(true);
+    };
+    const pendingTimer = window.setTimeout(handleAddTopicRequest, 0);
+    window.addEventListener(ADD_TOPIC_EVENT, handleAddTopicRequest);
+    return () => {
+      window.clearTimeout(pendingTimer);
+      window.removeEventListener(ADD_TOPIC_EVENT, handleAddTopicRequest);
+    };
+  }, []);
   const [showConfirmDiscussModal, setShowConfirmDiscussModal] = useState(false);
   const [showVotingModal, setShowVotingModal] = useState(false);
   const [pendingTopicMove, setPendingTopicMove] = useState<{ topicId: string } | null>(null);
@@ -108,17 +125,28 @@ export default function Board({
   const [timerExpired, setTimerExpired] = useState(false);
   const [voteCount, setVoteCount] = useState({ against: 0, neutral: 0, favor: 0 });
   const [additionalMinutes, setAdditionalMinutes] = useState(5);
+  // Length of the current extra-time window, so the timer bar restarts full
+  // after time is added instead of measuring against the original duration.
+  const [extraTime, setExtraTime] = useState<{ topicId: string; seconds: number } | null>(null);
   const [showAdminTimerChoice, setShowAdminTimerChoice] = useState(false);
   const [voteResults, setVoteResults] = useState<{ finish: string[]; continue: string[] }>({ finish: [], continue: [] });
   const [isVotingActive, setIsVotingActive] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
   const [showSettingsView, setShowSettingsView] = useState(false);
 
-  const roomId = 'global';
   const isAdmin = user.roles?.includes('admin');
+  const currentTopic = topics.find((topic) => topic._id === timerSettings.currentTopicId);
+  const currentTopicTitle = currentTopic?.title;
   
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDescription, setNewTopicDescription] = useState('');
+  const [newTopicLinks, setNewTopicLinks] = useState<string[]>([]);
+  const [newTopicLinkTitles, setNewTopicLinkTitles] = useState<LinkTitleMap>({});
+  const handleExtractNewTopicLinks = (links: string[]) => {
+    const { links: merged, accepted } = mergeTopicLinks(newTopicLinks, links);
+    setNewTopicLinks(merged);
+    return accepted;
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Track if timer has been restored to avoid infinite loops
@@ -126,20 +154,13 @@ export default function Board({
   const durationUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Helper to broadcast Pusher events via API
-  const broadcastEvent = useCallback(async (eventName: string, data: Record<string, unknown>) => {
-    try {
-      await fetch('/api/pusher/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventName, data }),
-      });
-    } catch (error) {
-      console.error('Failed to broadcast event:', error);
-    }
-  }, []);
+  const broadcastEvent = useCallback(
+    (eventName: RealtimeEvent, data: Record<string, unknown>) => broadcastBoardEvent(boardId, eventName, data),
+    [boardId],
+  );
 
   // Pusher real-time subscriptions
-  usePusher({
+  usePusher(boardId, {
     onTopicCreated: () => mutate(),
     onTopicUpdated: () => mutate(),
     onTopicDeleted: () => mutate(),
@@ -154,7 +175,9 @@ export default function Board({
       // When another user starts a discussion, sync the timer
       const now = Date.now();
       const elapsedMs = now - data.startTime;
-      const totalMs = data.durationMinutes * 60 * 1000;
+      // Extra time counts from the new start; otherwise use the full duration.
+      const totalMs = data.extraSeconds ? data.extraSeconds * 1000 : data.durationMinutes * 60 * 1000;
+      setExtraTime(data.extraSeconds ? { topicId: data.topicId, seconds: data.extraSeconds } : null);
       const remainingMs = Math.max(0, totalMs - elapsedMs);
       const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
 
@@ -193,6 +216,7 @@ export default function Board({
     },
     onTimeAdded: (data) => {
       // Sync added time across all clients
+      setExtraTime({ topicId: data.topicId, seconds: data.additionalSeconds });
       setTimerSettings({
         ...timerSettings,
         isRunning: true,
@@ -279,37 +303,20 @@ export default function Board({
     })
   );
 
-  // Update user in state when initialUser changes
+  // Keep the local copy in step with the session user (refreshed through refreshUser)
   useEffect(() => {
-    setUser(initialUser);
+    setLocalUser(initialUser);
   }, [initialUser]);
 
   const sendUserLeftEvent = useCallback((userId: string | undefined) => {
     if (!userId) return;
-
-    try {
-      if (typeof navigator !== 'undefined' && 'sendBeacon' in navigator) {
-        const payload = JSON.stringify({
-          event: 'user-left',
-          data: { userId },
-          channel: `users-${roomId}`,
-        });
-        const blob = new Blob([payload], { type: 'application/json' });
-        navigator.sendBeacon('/api/pusher/users', blob);
-      } else {
-        void triggerUserEvent('user-left', { userId }, roomId);
-      }
-    } catch (error) {
-      console.error('Failed to send user-left beacon:', error);
-      void triggerUserEvent('user-left', { userId }, roomId);
-    }
-  }, [roomId]);
+    beaconBoardEvent(boardId, EVENTS.USER_LEFT, { userId });
+  }, [boardId]);
 
   // Trigger user-joined event when user loads and user-left when unmounts
   useEffect(() => {
     if (initialUser?._id) {
-      triggerUserEvent('user-joined', { user: initialUser, requestSync: true }, roomId);
-      triggerUserEvent('user-online', { user: initialUser }, roomId);
+      void broadcastBoardEvent(boardId, EVENTS.USER_JOINED, { userId: initialUser._id });
 
       const handleBeforeUnload = () => {
         sendUserLeftEvent(initialUser._id);
@@ -328,7 +335,7 @@ export default function Board({
         });
       };
     }
-  }, [initialUser?._id, sendUserLeftEvent, roomId]);
+  }, [initialUser?._id, sendUserLeftEvent, boardId]);
 
   // Update current user when users list changes (vote returns)
   // Also check if user still exists (wasn't deleted by another session)
@@ -346,10 +353,8 @@ export default function Board({
       const rolesChanged = JSON.stringify(updatedUser.roles) !== JSON.stringify(user.roles);
       const votesChanged = updatedUser.votesRemaining !== user.votesRemaining;
       if (rolesChanged || votesChanged) {
-        setUser(updatedUser);
         setLocalUser(updatedUser);
-        // Also update sessionStorage
-        sessionStorage.setItem('lean-coffee-user', JSON.stringify(updatedUser));
+        refreshUser();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -387,7 +392,10 @@ export default function Board({
     // Convert ISO string to timestamp
     const startTime = discussingTopic.discussionStartTime ? new Date(discussingTopic.discussionStartTime).getTime() : now;
     const durationMinutes = Number(discussingTopic.discussionDurationMinutes);
-    const totalMs = durationMinutes * 60 * 1000;
+    const extraSeconds = discussingTopic.discussionExtraSeconds ?? null;
+    // After a reload during extra time, count down the extra time, not the original duration.
+    const totalMs = extraSeconds ? extraSeconds * 1000 : durationMinutes * 60 * 1000;
+    setExtraTime(extraSeconds ? { topicId: discussingTopic._id, seconds: extraSeconds } : null);
     const elapsedMs = now - startTime;
     const remainingMs = Math.max(0, totalMs - elapsedMs);
     const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
@@ -449,18 +457,20 @@ export default function Board({
 
     setIsSubmitting(true);
     try {
-      const newTopic = await createTopic({
+      await createTopic({
         title: newTopicTitle.trim(),
         description: newTopicDescription.trim(),
+        links: newTopicLinks,
+        linkTitles: fromLinkTitleMap(newTopicLinks, newTopicLinkTitles),
         author: user.name,
+        boardId: boardId || '',
       });
-      
-      // Trigger Pusher event
-      await triggerTopicEvent('topic-created', { topic: newTopic });
       
       await mutate(); // Refresh topics
       setNewTopicTitle('');
       setNewTopicDescription('');
+      setNewTopicLinks([]);
+      setNewTopicLinkTitles({});
       setShowAddTopicModal(false);
     } catch (error) {
       console.error('Failed to create topic:', error);
@@ -474,21 +484,13 @@ export default function Board({
     try {
       const response = await updateTopic(topicId, {
         action: 'VOTE',
-        userEmail: user.email,
       });
 
       // Update local user state with new votes remaining
       if ('user' in response) {
-        setUser(response.user);
-        await triggerUserEvent('votes-updated', {
-          userId: user._id,
-          votesRemaining: response.user.votesRemaining,
-        });
+        setLocalUser(response.user);
+        refreshUser();
       }
-
-      // Trigger Pusher event for topic update
-      const updatedTopic = await updateTopic(topicId, {});
-      await triggerTopicEvent('topic-updated', { topic: updatedTopic });
 
       await mutate(); // Refresh topics
     } catch (error) {
@@ -623,15 +625,9 @@ export default function Board({
         totalTime += elapsedSeconds;
       }
 
-      const updatedTopic = await updateTopic(topicId, {
+      await updateTopic(topicId, {
         status: 'discussed',
         totalTimeDiscussed: totalTime,
-      });
-
-      // Trigger Pusher event
-      await triggerTopicEvent('topic-status-changed', {
-        topicId,
-        status: 'discussed',
       });
 
       await mutate(); // Refresh topics
@@ -657,8 +653,6 @@ export default function Board({
       // Delete each selected participant
       for (const userId of selectedParticipants) {
         await deleteUser(userId);
-        await triggerUserEvent('user-left', { userId }, roomId);
-        await triggerUserEvent('user-updated', { user: { _id: userId } });
       }
 
       // Refresh users list
@@ -678,25 +672,14 @@ export default function Board({
     if (!pendingTopicMove) return;
 
     const { topicId } = pendingTopicMove;
-    const now = new Date();
     const nowTimestamp = Date.now();
-    
-    try {
-      const updatedTopic = await updateTopic(topicId, {
-        status: 'discussing',
-        discussionStartTime: now.toISOString(),
-        discussionDurationMinutes: timerSettings.durationMinutes,
-      });
 
-      // Trigger Pusher events
-      await triggerTopicEvent('topic-status-changed', {
-        topicId,
+    try {
+      // The server publishes discussion-started to the board.
+      await updateTopic(topicId, {
         status: 'discussing',
-      });
-      await triggerTimerEvent('timer-started', {
-        topicId,
-        startTime: nowTimestamp,
-        durationMinutes: timerSettings.durationMinutes,
+        discussionStartTime: new Date(nowTimestamp).toISOString(),
+        discussionDurationMinutes: timerSettings.durationMinutes,
       });
 
       // Start timer
@@ -777,9 +760,9 @@ export default function Board({
   useEffect(() => {
     if (showVotingModal && timerExpired) {
       // Request sync from other users to get accurate online count
-      triggerUserEvent('user-joined', { user, requestSync: true }, roomId);
+      void broadcastEvent(EVENTS.USER_JOINED, { userId: user._id });
     }
-  }, [showVotingModal, timerExpired, user, roomId]);
+  }, [showVotingModal, timerExpired, user._id, broadcastEvent]);
 
   const handleVoteSubmit = async (vote: 'finish' | 'continue' | 'against' | 'neutral' | 'favor') => {
     setUserVote(vote);
@@ -826,7 +809,25 @@ export default function Board({
   const handleAddTimeConfirm = () => {
     const newStartTime = Date.now();
     const additionalSeconds = additionalMinutes * 60;
-    
+    const topicId = timerSettings.currentTopicId;
+    if (topicId) {
+      setExtraTime({ topicId, seconds: additionalSeconds });
+
+      // Persist the extra time so a reload resumes it, and bank the round that
+      // just ended so it still counts toward the topic's discussion time.
+      const roundSeconds = timerSettings.startTime ? Math.max(0, Math.floor((newStartTime - timerSettings.startTime) / 1000)) : 0;
+      const previousTotal = topics.find((topic) => topic._id === topicId)?.totalTimeDiscussed ?? 0;
+      updateTopic(topicId, {
+        status: 'discussing',
+        discussionStartTime: new Date(newStartTime).toISOString(),
+        discussionExtraSeconds: additionalSeconds,
+        totalTimeDiscussed: previousTotal + roundSeconds,
+      }).catch((error) => {
+        console.error('Failed to save added time:', error);
+        toast.error('Could not save the added time', { description: 'It still runs here, but a reload will lose it.' });
+      });
+    }
+
     // Update local timer
     setTimerSettings({
       ...timerSettings,
@@ -879,12 +880,13 @@ export default function Board({
       }
 
       durationUpdateTimeoutRef.current = setTimeout(() => {
-        void triggerTimerEvent('duration-updated', {
+        void broadcastEvent(EVENTS.DURATION_CHANGED, {
           durationMinutes: newDuration,
+          changedBy: user.email,
         });
       }, 300);
     }
-  }, [isAdmin, setTimerSettings]);
+  }, [isAdmin, setTimerSettings, broadcastEvent, user.email]);
 
   useEffect(() => {
     return () => {
@@ -924,13 +926,6 @@ export default function Board({
           finalVotes: voteCount,
         });
 
-        await triggerTopicEvent('topic-status-changed', {
-          topicId: currentTopicId,
-          status: 'discussed',
-        });
-        await triggerTimerEvent('timer-stopped', {
-          topicId: currentTopicId,
-        });
 
         await mutate();
         await mutateUsers();
@@ -970,61 +965,59 @@ export default function Board({
 
   const activeTopic = activeId ? topics.find(t => t._id === activeId) : null;
 
-  // Show loader when loading board
-  useEffect(() => {
-    if (isLoading) {
-      showLoader('Loading board...');
-    } else {
-      hideLoader();
-    }
-  }, [isLoading, showLoader, hideLoader]);
-
   // Show settings view if requested
   if (showSettingsView) {
     return <SettingsView onBack={() => setShowSettingsView(false)} user={user} onLogout={onLogout} />;
   }
 
-  // Don't render board UI until data is loaded
+  // Keep the header in place while topics load so the layout does not jump
   if (isLoading) {
-    return null;
+    return (
+      <div className="flex flex-col h-full min-h-0 overflow-hidden">
+        {/* Header with Sidebar Trigger */}
+        <header className="flex-shrink-0 bg-background sticky top-0 flex h-16 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-4" />
+          <h1 className="text-lg font-semibold">{boardName || 'Lean Coffee Board'}</h1>
+          <SearchTrigger className="ml-auto" />
+        </header>
+        <BoardSkeleton />
+      </div>
+    );
   }
+
+  const pendingTopicTitle = pendingTopicMove
+    ? topics.find((topic) => topic._id === pendingTopicMove.topicId)?.title
+    : undefined;
+  const selectedParticipantNames = users
+    .filter((participant) => selectedParticipants.has(participant._id))
+    .map((participant) => participant.name)
+    .join(', ');
+
+  const activeExtraSeconds =
+    extraTime && extraTime.topicId === timerSettings.currentTopicId ? extraTime.seconds : null;
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
       {/* Header with Sidebar Trigger */}
-      <header className="flex-shrink-0 bg-background sticky top-0 flex h-14 items-center gap-2 border-b px-4">
+      <header className="flex-shrink-0 bg-background sticky top-0 flex h-16 items-center gap-2 border-b px-4">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-4" />
-        <h1 className="text-lg font-semibold">AIR Board</h1>
+        <h1 className="text-lg font-semibold">{boardName || 'Lean Coffee Board'}</h1>
+        <SearchTrigger className="ml-auto" />
       </header>
 
       {/* Timer Display */}
       {timerSettings.isRunning && timerSettings.remainingSeconds !== null && (
-        <div className="flex-shrink-0 w-full px-4 py-4 bg-background border-b">
-          <div className="space-y-4">
-            <Timer
-              remainingSeconds={timerSettings.remainingSeconds}
-              onTimeUp={handleTimerComplete}
-              onFinishEarly={handleFinishEarly}
-            />
-            {/* Active Topic Display */}
-            {timerSettings.currentTopicId && (() => {
-              const currentTopic = topics.find(t => t._id === timerSettings.currentTopicId);
-              return currentTopic ? (
-                <div className="bg-card rounded-xl shadow-sm p-6 border">
-                  <div className="flex items-start gap-4 min-w-0">
-                    <div className="flex-1 min-w-0">
-                      <h2 className="text-2xl font-bold text-foreground mb-3 truncate break-words">{currentTopic.title}</h2>
-                      {currentTopic.description && (
-                        <p className="text-muted-foreground whitespace-pre-wrap break-words line-clamp-3">{currentTopic.description}</p>
-                      )}
-                      <p className="text-sm text-muted-foreground mt-3 truncate">by {currentTopic.author}</p>
-                    </div>
-                  </div>
-                </div>
-              ) : null;
-            })()}
-          </div>
+        <div className="flex-shrink-0 w-full px-4 pt-4 bg-background">
+          <Timer
+            remainingSeconds={timerSettings.remainingSeconds}
+            totalSeconds={activeExtraSeconds ?? timerSettings.durationMinutes * 60}
+            isExtraTime={activeExtraSeconds !== null}
+            topic={currentTopic ? { title: currentTopic.title, description: currentTopic.description, author: currentTopic.author, links: getTopicLinks(currentTopic), linkTitles: currentTopic.linkTitles } : undefined}
+            onTimeUp={handleTimerComplete}
+            onFinishEarly={handleFinishEarly}
+          />
         </div>
       )}
 
@@ -1088,10 +1081,12 @@ export default function Board({
 
       {/* Add Topic Modal */}
       <Dialog open={showAddTopicModal} onOpenChange={setShowAddTopicModal}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Topic</DialogTitle>
-          </DialogHeader>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeading
+            icon={MessageSquarePlus}
+            title="Add a topic"
+            description="Propose something the group can vote on and discuss."
+          />
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="topic-title">Title *</Label>
@@ -1105,14 +1100,24 @@ export default function Board({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="topic-description">Description</Label>
-              <Textarea
+              <Label id="topic-description-label" htmlFor="topic-description">Description</Label>
+              <RichTextEditor
                 id="topic-description"
+                aria-labelledby="topic-description-label"
                 value={newTopicDescription}
-                onChange={(e) => setNewTopicDescription(e.target.value)}
-                placeholder="Add additional details (optional)"
-                rows={4}
-                className="resize-none"
+                onChange={setNewTopicDescription}
+                onExtractLinks={handleExtractNewTopicLinks}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="topic-links">Links</Label>
+              <TopicLinksField
+                id="topic-links"
+                links={newTopicLinks}
+                onChange={setNewTopicLinks}
+                titles={newTopicLinkTitles}
+                onTitlesChange={setNewTopicLinkTitles}
               />
             </div>
           </div>
@@ -1127,9 +1132,8 @@ export default function Board({
             <Button
               onClick={handleAddTopic}
               disabled={!newTopicTitle.trim() || isSubmitting}
-              className="bg-[#005596] hover:bg-[#004478] text-white"
             >
-              {isSubmitting ? 'Adding...' : 'Add Topic'}
+              {isSubmitting ? 'Adding…' : 'Add topic'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1143,12 +1147,14 @@ export default function Board({
         }
       }}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Start Discussion?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to start discussing this topic?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          <DialogHeading
+            isAlert
+            icon={Play}
+            title="Start the discussion?"
+            description="The timer starts for everyone on the board as soon as you confirm."
+          >
+            {pendingTopicTitle && <DialogSubject icon={MessagesSquare} label="Topic" value={pendingTopicTitle} />}
+          </DialogHeading>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => {
               setShowConfirmDiscussModal(false);
@@ -1156,223 +1162,84 @@ export default function Board({
             }}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmDiscuss}
-              className="bg-[#005596] hover:bg-[#004478]"
-            >
-              Confirm
+            <AlertDialogAction onClick={handleConfirmDiscuss}>
+              <Play />
+              Start discussion
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Admin Timer Choice Modal - only admin sees this when timer expires */}
-      <Dialog open={showAdminTimerChoice} onOpenChange={(open) => {
-        if (!open) setShowAdminTimerChoice(false);
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{"Time's Up!"}</DialogTitle>
-          </DialogHeader>
-          {showAddTimeSlider ? (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">Select additional time to continue the discussion:</p>
-              <div className="space-y-2">
-                <Slider
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={[additionalMinutes]}
-                  onValueChange={(value) => setAdditionalMinutes(value[0])}
-                  className="w-full"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>1 min</span>
-                  <span className="font-bold text-lg text-[#005596]">{additionalMinutes} minutes</span>
-                  <span>20 min</span>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowAddTimeSlider(false)}>
-                  Back
-                </Button>
-                <Button
-                  onClick={handleAddTimeConfirm}
-                  className="bg-[#005596] hover:bg-[#004478] text-white"
-                >
-                  Add Time &amp; Continue
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">What would you like to do?</p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  onClick={handleAdminFinishTopic}
-                  className="w-full font-semibold bg-green-50 text-green-700 border-green-200 hover:bg-green-600 hover:text-white hover:border-green-600"
-                  variant="outline"
-                  size="lg"
-                >
-                  Finish Topic
-                </Button>
-                <Button
-                  onClick={handleAdminStartVoting}
-                  className="w-full font-semibold bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-600 hover:text-white hover:border-blue-600"
-                  variant="outline"
-                  size="lg"
-                >
-                  Start Voting
-                </Button>
-                <Button
-                  onClick={() => {
-                    setAdditionalMinutes(timerSettings.durationMinutes);
-                    setShowAddTimeSlider(true);
-                  }}
-                  className="w-full font-semibold bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-600 hover:text-white hover:border-amber-600"
-                  variant="outline"
-                  size="lg"
-                >
-                  Add More Time
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Timer expired: the admin chooses what happens next */}
+      <AdminTimeUpDialog
+        open={showAdminTimerChoice}
+        onOpenChange={(open) => {
+          if (!open) setShowAdminTimerChoice(false);
+        }}
+        topicTitle={currentTopicTitle}
+        isAddingTime={showAddTimeSlider}
+        additionalMinutes={additionalMinutes}
+        onAdditionalMinutesChange={setAdditionalMinutes}
+        onShowAddTime={() => {
+          setAdditionalMinutes(timerSettings.durationMinutes);
+          setShowAddTimeSlider(true);
+        }}
+        onHideAddTime={() => setShowAddTimeSlider(false)}
+        onConfirmAddTime={handleAddTimeConfirm}
+        onFinishTopic={handleAdminFinishTopic}
+        onStartVoting={handleAdminStartVoting}
+      />
 
-      {/* Voting Modal - all users see this when voting is active */}
-      <Dialog open={showVotingModal} onOpenChange={(open) => {
-        if (!open && !isVotingActive) {
-          setShowVotingModal(false);
-          setUserVote(null);
-        }
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {showAddTimeSlider ? 'Add More Time' : (isVotingActive ? 'Vote on Next Action' : "Time's Up!")}
-            </DialogTitle>
-          </DialogHeader>
-          {showAddTimeSlider && isAdmin ? (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">Select additional time to continue the discussion:</p>
-              <div className="space-y-2">
-                <Slider
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={[additionalMinutes]}
-                  onValueChange={(value) => setAdditionalMinutes(value[0])}
-                  className="w-full"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>1 min</span>
-                  <span className="font-bold text-lg text-[#005596]">{additionalMinutes} minutes</span>
-                  <span>20 min</span>
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowAddTimeSlider(false)}>
-                  Back
-                </Button>
-                <Button
-                  onClick={handleAddTimeConfirm}
-                  className="bg-[#005596] hover:bg-[#004478] text-white"
-                >
-                  Add Time &amp; Continue
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : isVotingActive ? (
-            <div className="space-y-4 py-2">
-              <p className="text-muted-foreground">Should we finish this topic or continue the discussion?</p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  onClick={() => handleVoteSubmit('finish')}
-                  disabled={userVote !== null}
-                  variant={userVote === 'finish' ? 'default' : 'outline'}
-                  className={`w-full font-semibold ${
-                    userVote === 'finish'
-                      ? 'bg-green-600 hover:bg-green-600 text-white'
-                      : 'bg-green-50 text-green-700 border-green-200 hover:bg-green-600 hover:text-white hover:border-green-600'
-                  }`}
-                  size="lg"
-                >
-                  {userVote === 'finish' && <Check className="h-5 w-5" />}
-                  Finish Topic
-                  <Badge variant="secondary" className="ml-2">{voteResults.finish.length}</Badge>
-                </Button>
-                <Button
-                  onClick={() => handleVoteSubmit('continue')}
-                  disabled={userVote !== null}
-                  variant={userVote === 'continue' ? 'default' : 'outline'}
-                  className={`w-full font-semibold ${
-                    userVote === 'continue'
-                      ? 'bg-blue-600 hover:bg-blue-600 text-white'
-                      : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-600 hover:text-white hover:border-blue-600'
-                  }`}
-                  size="lg"
-                >
-                  {userVote === 'continue' && <Check className="h-5 w-5" />}
-                  Continue Discussion
-                  <Badge variant="secondary" className="ml-2">{voteResults.continue.length}</Badge>
-                </Button>
-              </div>
-
-              {/* Admin resolution controls */}
-              {isAdmin && (
-                <div className="border-t pt-4 mt-4 space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Admin Decision</p>
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => handleAdminResolveVote('finish')}
-                      className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                      size="sm"
-                    >
-                      Resolve: Finish
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setAdditionalMinutes(timerSettings.durationMinutes);
-                        handleAdminResolveVote('continue');
-                      }}
-                      className="flex-1 bg-[#005596] hover:bg-[#004478] text-white"
-                      size="sm"
-                    >
-                      Resolve: Add Time
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-4 py-6">
-              <div className="animate-pulse text-muted-foreground text-center">
-                <p className="text-lg font-medium">Waiting for admin decision...</p>
-                <p className="text-sm mt-1">The admin will decide whether to finish or start a vote.</p>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Vote on the next action: everyone sees this while voting is active */}
+      <TopicVoteDialog
+        open={showVotingModal}
+        onOpenChange={(open) => {
+          if (!open && !isVotingActive) {
+            setShowVotingModal(false);
+            setUserVote(null);
+          }
+        }}
+        topicTitle={currentTopicTitle}
+        isAdmin={Boolean(isAdmin)}
+        isVotingActive={isVotingActive}
+        isAddingTime={showAddTimeSlider}
+        userVote={userVote === 'finish' || userVote === 'continue' ? userVote : null}
+        finishVotes={voteResults.finish.length}
+        continueVotes={voteResults.continue.length}
+        additionalMinutes={additionalMinutes}
+        onAdditionalMinutesChange={setAdditionalMinutes}
+        onHideAddTime={() => setShowAddTimeSlider(false)}
+        onConfirmAddTime={handleAddTimeConfirm}
+        onVote={handleVoteSubmit}
+        onResolveFinish={() => handleAdminResolveVote('finish')}
+        onResolveAddTime={() => {
+          setAdditionalMinutes(timerSettings.durationMinutes);
+          handleAdminResolveVote('continue');
+        }}
+      />
 
       {/* Delete Participants Modal */}
       <AlertDialog open={showDeleteParticipantsModal} onOpenChange={setShowDeleteParticipantsModal}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Participants?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete {selectedParticipants.size} participant{selectedParticipants.size !== 1 ? 's' : ''}? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          <DialogHeading
+            isAlert
+            tone="destructive"
+            icon={UserMinus}
+            title={selectedParticipants.size === 1 ? 'Remove participant?' : `Remove ${selectedParticipants.size} participants?`}
+            description="They lose their votes and leave the board. You can't undo this."
+          >
+            {selectedParticipantNames && (
+              <DialogSubject icon={Users} label={selectedParticipants.size === 1 ? 'Participant' : 'Participants'} value={selectedParticipantNames} />
+            )}
+          </DialogHeading>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteParticipants}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-white hover:bg-destructive/90"
             >
-              Delete
+              <Trash2 />
+              Remove
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

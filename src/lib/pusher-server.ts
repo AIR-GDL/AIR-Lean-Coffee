@@ -1,4 +1,5 @@
 import Pusher from 'pusher';
+import { boardChannel, type RealtimeEvent } from '@/lib/realtime';
 
 let pusherServer: Pusher | null = null;
 
@@ -20,33 +21,27 @@ if (
 }
 
 export default pusherServer;
+export { EVENTS, boardChannel, boardPresenceChannel } from '@/lib/realtime';
 
-// Channel and event constants
-export const CHANNELS = {
-  LEAN_COFFEE: 'lean-coffee',
-  PRESENCE: 'presence-lean-coffee',
-} as const;
-
-export const EVENTS = {
-  // Topic events
-  TOPIC_CREATED: 'topic-created',
-  TOPIC_UPDATED: 'topic-updated',
-  TOPIC_DELETED: 'topic-deleted',
-
-  // Discussion/timer events
-  DISCUSSION_STARTED: 'discussion-started',
-  DISCUSSION_FINISHED: 'discussion-finished',
-  TIME_ADDED: 'time-added',
-
-  // Voting events
-  VOTING_STARTED: 'voting-started',
-  VOTING_RESOLVED: 'voting-resolved',
-  VOTE_CAST: 'vote-cast',
-
-  // Settings events
-  DURATION_CHANGED: 'duration-changed',
-
-  // User events
-  USER_UPDATED: 'user-updated',
-  USER_DELETED: 'user-deleted',
-} as const;
+/**
+ * Publishes an event to one or more boards' channels. Never throws: a Pusher
+ * outage must not fail the request that already saved the change.
+ */
+export async function triggerBoardEvent(
+  boardIds: string | { toString(): string } | null | undefined | (string | { toString(): string })[],
+  event: RealtimeEvent,
+  data: unknown,
+) {
+  if (!pusherServer) return;
+  const ids = (Array.isArray(boardIds) ? boardIds : [boardIds]).filter(Boolean).map(String);
+  const channels = [...new Set(ids)].map(boardChannel);
+  if (channels.length === 0) return;
+  try {
+    // Pusher accepts at most 100 channels per trigger.
+    for (let index = 0; index < channels.length; index += 100) {
+      await pusherServer.trigger(channels.slice(index, index + 100), event, data);
+    }
+  } catch (error) {
+    console.error(`Failed to publish ${event}:`, error);
+  }
+}

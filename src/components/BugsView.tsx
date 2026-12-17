@@ -2,19 +2,48 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
-import { Bug, Check, Pencil, Trash2 } from 'lucide-react';
+import {
+  Bug,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  Copy,
+  Lightbulb,
+  MessageCircle,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
+import { DialogHeading } from '@/components/DialogHeading';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SearchTrigger } from '@/components/SearchTrigger';
+import { getInitials } from '@/components/ParticipantDialogs';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
+import { ListSkeleton } from '@/components/ViewSkeletons';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
@@ -22,10 +51,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
   Select,
@@ -35,11 +61,64 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+const FEEDBACK_TYPES: Record<'bug' | 'idea' | 'other', { label: string; icon: LucideIcon }> = {
+  bug: { label: 'Bug', icon: Bug },
+  idea: { label: 'Idea', icon: Lightbulb },
+  other: { label: 'Other', icon: MessageCircle },
+};
+
+type FeedbackStatus = 'open' | 'in-progress' | 'resolved';
+
+const STATUS_ORDER: FeedbackStatus[] = ['open', 'in-progress', 'resolved'];
+
+const STATUSES: Record<FeedbackStatus, { label: string; icon: LucideIcon; className: string }> = {
+  open: { label: 'Open', icon: CircleDashed, className: 'text-muted-foreground' },
+  'in-progress': { label: 'In progress', icon: CircleDot, className: 'text-amber-600' },
+  resolved: { label: 'Resolved', icon: CircleCheck, className: 'text-emerald-600' },
+};
+
+const SEVERITIES: Record<'low' | 'medium' | 'high', { label: string; bars: number; className: string }> = {
+  low: { label: 'Low', bars: 1, className: 'bg-muted-foreground/70' },
+  medium: { label: 'Medium', bars: 2, className: 'bg-amber-500' },
+  high: { label: 'High', bars: 3, className: 'bg-destructive' },
+};
+
+const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+
+function formatRelativeDate(value: string) {
+  const date = new Date(value);
+  const days = Math.round((date.getTime() - Date.now()) / 86_400_000);
+  if (Math.abs(days) < 1) return 'Today';
+  if (Math.abs(days) < 30) return relativeTime.format(days, 'day');
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function SeverityBars({ severity }: { severity: 'low' | 'medium' | 'high' }) {
+  const config = SEVERITIES[severity];
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="flex h-4 w-4 items-end gap-[2px]" aria-label={`${config.label} severity`}>
+          {[1, 2, 3].map((bar) => (
+            <span
+              key={bar}
+              className={cn('w-[3px] rounded-sm', bar <= config.bars ? config.className : 'bg-muted')}
+              style={{ height: `${bar * 4 + 2}px` }}
+            />
+          ))}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{config.label} severity</TooltipContent>
+    </Tooltip>
+  );
+}
+
 interface BugReport {
   _id: string;
   title: string;
   description: string;
   severity: 'low' | 'medium' | 'high';
+  type?: 'bug' | 'idea' | 'other';
   timestamp: string;
   userAgent: string;
   userName?: string;
@@ -124,6 +203,32 @@ export default function BugsView({ filters }: BugsViewProps) {
     }
   };
 
+  const handleStatusChange = async (bug: BugReport, status: FeedbackStatus) => {
+    if (bug.status === status) return;
+    const previous = bugs;
+    setBugs((current) => current.map((item) => (item._id === bug._id ? { ...item, status } : item)));
+    try {
+      const response = await fetch(`/api/bugs/${bug._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error('Failed to update status');
+      toast.success(`Marked as ${STATUSES[status].label.toLowerCase()}`);
+    } catch (error) {
+      console.error('Error updating status:', error);
+      setBugs(previous);
+      toast.error('Could not change the status');
+    }
+  };
+
+  const handleCopyReference = (bug: BugReport) => {
+    navigator.clipboard
+      .writeText(bug._id.slice(-8))
+      .then(() => toast.success('Reference copied'))
+      .catch(() => toast.error('Could not copy the reference'));
+  };
+
   const handleDeleteClick = (bugId: string) => {
     setDeletingBugId(bugId);
     setIsDeleteModalOpen(true);
@@ -136,7 +241,7 @@ export default function BugsView({ filters }: BugsViewProps) {
         method: 'DELETE',
       });
       if (!response.ok) throw new Error('Failed to delete bug');
-      toast.success('Bug report deleted successfully');
+      toast.success('Feedback deleted successfully');
       setIsDeleteModalOpen(false);
       setDeletingBugId(null);
       await fetchBugs();
@@ -159,125 +264,201 @@ export default function BugsView({ filters }: BugsViewProps) {
     });
   }, [bugs, filters]);
 
+  const groupedBugs = STATUS_ORDER.map((status) => ({
+    status,
+    items: filteredBugs.filter((bug) => bug.status === status),
+  })).filter((group) => group.items.length > 0);
+
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
-      <header className="flex-shrink-0 bg-background sticky top-0 flex h-14 items-center gap-2 border-b px-4">
+      <header className="flex-shrink-0 bg-background sticky top-0 flex h-16 items-center gap-2 border-b px-4">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-4" />
-        <h1 className="text-lg font-semibold">Bug Reports</h1>
-        <span className="text-sm text-muted-foreground ml-2">
-          ({filteredBugs.length} of {bugs.length})
-        </span>
+        <h1 className="text-lg font-semibold">Feedback</h1>
+        {!isLoading && (
+          <span className="text-muted-foreground text-sm tabular-nums">
+            {filteredBugs.length === bugs.length ? bugs.length : `${filteredBugs.length} of ${bugs.length}`}
+          </span>
+        )}
+        <SearchTrigger className="ml-auto" />
       </header>
 
-      <main className="flex-1 overflow-auto min-h-0 p-4">
-        {isLoading && (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-xl font-semibold text-muted-foreground">Loading bugs...</div>
+      <main className="flex-1 overflow-auto min-h-0 p-4 md:p-6">
+        {isLoading && <ListSkeleton rows={5} className="max-w-5xl mx-auto" />}
+
+        {!isLoading && filteredBugs.length === 0 && (
+          <div className="mx-auto flex max-w-md flex-col items-center gap-2 py-20 text-center">
+            <span className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-lg">
+              <MessageCircle className="size-5" />
+            </span>
+            <p className="font-medium">{bugs.length === 0 ? 'No feedback yet' : 'Nothing matches these filters'}</p>
+            <p className="text-muted-foreground text-sm">
+              {bugs.length === 0
+                ? 'Bugs, ideas and comments sent from the app show up here.'
+                : 'Try clearing a filter or searching for something else.'}
+            </p>
           </div>
         )}
 
-        {!isLoading && bugs.length === 0 && (
-          <div className="bg-card rounded-xl border shadow-sm p-12 text-center">
-            <Bug className="h-12 w-12 text-muted-foreground mx-auto" />
-            <p className="text-muted-foreground mt-4 text-lg">No bug reports yet</p>
-          </div>
-        )}
-
-        {!isLoading && filteredBugs.length === 0 && bugs.length > 0 && (
-          <div className="bg-card rounded-xl border shadow-sm p-12 text-center">
-            <Bug className="h-12 w-12 text-muted-foreground mx-auto" />
-            <p className="text-muted-foreground mt-4 text-lg">No bugs match your filters</p>
-          </div>
-        )}
-
-        {!isLoading && filteredBugs.length > 0 && (
-          <div className="space-y-4 max-w-4xl mx-auto">
-            {filteredBugs.map((bug) => (
-              <div
-                key={bug._id}
-                className="bg-card rounded-xl border shadow-sm hover:shadow-md transition p-6 border-l-4"
-                style={{
-                  borderLeftColor:
-                    bug.severity === 'high'
-                      ? '#dc2626'
-                      : bug.severity === 'medium'
-                        ? '#f59e0b'
-                        : '#10b981',
-                }}
-              >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3 mb-2 flex-wrap">
-                      <h2 className="text-xl font-bold text-foreground truncate break-words">{bug.title}</h2>
-                      <Badge
-                        variant={bug.severity === 'high' ? 'destructive' : 'secondary'}
-                        className={`flex-shrink-0 ${
-                          bug.severity === 'medium'
-                            ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-100'
-                            : bug.severity === 'low'
-                              ? 'bg-green-100 text-green-800 hover:bg-green-100'
-                              : ''
-                        }`}
-                      >
-                        {bug.severity.toUpperCase()}
-                      </Badge>
-                      <Badge
-                        variant="secondary"
-                        className={`flex items-center gap-1 flex-shrink-0 ${
-                          bug.status === 'resolved'
-                            ? 'bg-green-100 text-green-800 hover:bg-green-100'
-                            : bug.status === 'in-progress'
-                              ? 'bg-blue-100 text-blue-800 hover:bg-blue-100'
-                              : ''
-                        }`}
-                      >
-                        {bug.status === 'resolved' && <Check className="h-3 w-3" />}
-                        <span>{bug.status.charAt(0).toUpperCase() + bug.status.slice(1)}</span>
-                      </Badge>
-                    </div>
-                    <p className="text-foreground/80 whitespace-pre-wrap mb-3 break-words line-clamp-4">{bug.description}</p>
-                    <div className="text-sm text-muted-foreground mb-3 break-words">
-                      {bug.userName && (
-                        <span>
-                          <span className="font-medium">Reported by:</span> {bug.userName}
-                          {bug.userEmail && <span className="text-muted-foreground/70"> ({bug.userEmail})</span>}
-                          <span className="text-muted-foreground/50 mx-2">•</span>
-                          <span>Reported: {new Date(bug.createdAt).toLocaleDateString()}</span>
-                          <span className="text-muted-foreground/50 mx-2">•</span>
-                          <span>Bug reference: {bug._id.slice(-8)}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex gap-2 pt-4 border-t">
-                  <Button variant="outline" size="sm" onClick={() => handleEditClick(bug)} className="gap-2">
-                    <Pencil className="h-4 w-4" />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleDeleteClick(bug._id)}
-                    className="gap-2 text-destructive hover:text-destructive"
+        {!isLoading && groupedBugs.length > 0 && (
+          <div className="mx-auto flex max-w-5xl flex-col gap-6">
+            {groupedBugs.map(({ status, items }) => {
+              const StatusIcon = STATUSES[status].icon;
+              return (
+                <section key={status} aria-labelledby={`feedback-${status}`} className="overflow-hidden rounded-lg border">
+                  <h2
+                    id={`feedback-${status}`}
+                    className="bg-muted/50 flex items-center gap-2 border-b px-4 py-2 text-sm font-medium"
                   >
-                    <Trash2 className="h-4 w-4" />
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            ))}
+                    <StatusIcon className={cn('size-4', STATUSES[status].className)} />
+                    {STATUSES[status].label}
+                    <span className="text-muted-foreground tabular-nums">{items.length}</span>
+                  </h2>
+                  <ul className="divide-y">
+                    {items.map((bug) => {
+                      const type = FEEDBACK_TYPES[bug.type ?? 'bug'];
+                      const TypeIcon = type.icon;
+                      const RowStatusIcon = STATUSES[bug.status].icon;
+                      return (
+                        <li key={bug._id} className="group hover:bg-muted/30 flex items-start gap-3 px-4 py-3 transition-colors">
+                          <DropdownMenu>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <DropdownMenuTrigger asChild>
+                                  <button
+                                    type="button"
+                                    className="hover:bg-muted focus-visible:ring-ring/50 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-[3px]"
+                                    aria-label={`Status: ${STATUSES[bug.status].label}. Change status`}
+                                  >
+                                    <RowStatusIcon className={cn('size-4', STATUSES[bug.status].className)} />
+                                  </button>
+                                </DropdownMenuTrigger>
+                              </TooltipTrigger>
+                              <TooltipContent>Change status</TooltipContent>
+                            </Tooltip>
+                            <DropdownMenuContent align="start">
+                              <DropdownMenuLabel>Status</DropdownMenuLabel>
+                              <DropdownMenuRadioGroup
+                                value={bug.status}
+                                onValueChange={(value) => handleStatusChange(bug, value as FeedbackStatus)}
+                              >
+                                {STATUS_ORDER.map((option) => {
+                                  const OptionIcon = STATUSES[option].icon;
+                                  return (
+                                    <DropdownMenuRadioItem key={option} value={option}>
+                                      <OptionIcon className={STATUSES[option].className} />
+                                      {STATUSES[option].label}
+                                    </DropdownMenuRadioItem>
+                                  );
+                                })}
+                              </DropdownMenuRadioGroup>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+
+                          <button
+                            type="button"
+                            onClick={() => handleEditClick(bug)}
+                            className="focus-visible:ring-ring/50 flex min-w-0 flex-1 flex-col gap-1 rounded-sm text-left outline-none focus-visible:ring-[3px]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate text-sm font-medium">{bug.title}</span>
+                            </span>
+                            {bug.description && (
+                              <span className="text-muted-foreground line-clamp-2 text-sm break-words">
+                                {bug.description}
+                              </span>
+                            )}
+                            <span className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs">
+                              <span className="inline-flex items-center gap-1">
+                                <TypeIcon className="size-3.5" />
+                                {type.label}
+                              </span>
+                              {(bug.type ?? 'bug') === 'bug' && (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <SeverityBars severity={bug.severity} />
+                                  {SEVERITIES[bug.severity].label}
+                                </span>
+                              )}
+                              {bug.userName && (
+                                <span className="inline-flex min-w-0 items-center gap-1.5" title={bug.userEmail}>
+                                  <Avatar className="size-4">
+                                    <AvatarFallback className="bg-primary-blue-light text-primary text-[8px] font-semibold">
+                                      {getInitials(bug.userName)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <span className="truncate">{bug.userName}</span>
+                                </span>
+                              )}
+                              <time dateTime={bug.createdAt} title={new Date(bug.createdAt).toLocaleString()}>
+                                {formatRelativeDate(bug.createdAt)}
+                              </time>
+                              <span className="font-mono">#{bug._id.slice(-8)}</span>
+                            </span>
+                          </button>
+
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-muted-foreground size-7 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                                aria-label={`Actions for ${bug.title}`}
+                              >
+                                <MoreHorizontal />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem onSelect={() => handleEditClick(bug)}>
+                                <Pencil />
+                                Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuSub>
+                                <DropdownMenuSubTrigger>
+                                  <RowStatusIcon className={STATUSES[bug.status].className} />
+                                  Status
+                                </DropdownMenuSubTrigger>
+                                <DropdownMenuSubContent>
+                                  <DropdownMenuRadioGroup
+                                    value={bug.status}
+                                    onValueChange={(value) => handleStatusChange(bug, value as FeedbackStatus)}
+                                  >
+                                    {STATUS_ORDER.map((option) => (
+                                      <DropdownMenuRadioItem key={option} value={option}>
+                                        {STATUSES[option].label}
+                                      </DropdownMenuRadioItem>
+                                    ))}
+                                  </DropdownMenuRadioGroup>
+                                </DropdownMenuSubContent>
+                              </DropdownMenuSub>
+                              <DropdownMenuItem onSelect={() => handleCopyReference(bug)}>
+                                <Copy />
+                                Copy reference
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem variant="destructive" onSelect={() => handleDeleteClick(bug._id)}>
+                                <Trash2 />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
           </div>
         )}
       </main>
 
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
         <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Bug Report</DialogTitle>
-          </DialogHeader>
+          <DialogHeading
+            icon={Pencil}
+            title="Edit feedback"
+            description="Update the details, severity or status of this report."
+          />
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="edit-title">Title</Label>
@@ -331,25 +512,27 @@ export default function BugsView({ filters }: BugsViewProps) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveEdit} className="bg-[#005596] hover:bg-[#004478]">Save Changes</Button>
+            <Button onClick={handleSaveEdit}>Save changes</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <AlertDialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Bug Report</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete this bug report? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          <DialogHeading
+            isAlert
+            tone="destructive"
+            icon={Trash2}
+            title="Delete feedback?"
+            description="This removes the feedback for everyone. You can't undo this."
+          />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleConfirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-white hover:bg-destructive/90"
             >
+              <Trash2 />
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

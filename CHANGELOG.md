@@ -2,6 +2,162 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.0.0] - 17 Dec 2026
+
+### Breaking Changes
+- Accounts now use an email and a password, with email confirmation. They replace the name and email sign-in.
+  - Existing users sign up once with the same email address. Their votes, boards and roles stay linked to the account.
+- Everyone is signed out once when this version is deployed.
+- New required environment variables: `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`, plus `EMAIL_PROVIDER` and its email settings (see `docs/ENVIRONMENTS.md`).
+  - Vercel: set these for Preview and Production before deploying. Production must use `EMAIL_PROVIDER=smtp` or `resend`.
+  - After deploy, an admin should set the sign-up domain list to `improving.com` in Settings. An empty list lets anyone sign up.
+- Identity comes only from the server session. Clients no longer send identity in headers or request bodies.
+
+### Added
+- Sign up, sign in and sign out with an email and a password
+- Email confirmation before the first sign-in, with a resend option
+- Forgot password and reset password by email
+- Sign-up domain setting for admins, so only listed email domains can create an account (empty means anyone)
+- Per-board allowed email domains, so a board can limit who may join
+- Email delivery through SMTP or Resend, with a console mode for local development
+- Topic read mode, and page titles shown for links in topics
+- Show and hide toggle on every password field (sign in, sign up, reset password, and board passwords)
+- Board admins can set, change or remove the board password from the board settings
+
+### Security
+- The server no longer trusts the client to say who the user is
+- Real-time presence and publishing need a signed-in session, and only board members can use a board
+- Several API routes gained membership and admin checks in the database
+
+### Fixed
+- Pusher events are scoped to their board, and discussion extra time is saved
+- Exported Wrapped text no longer overlaps or gets cut off
+- Members who join a password-protected board are no longer asked for the password again after signing in
+- Board admin dialog no longer logs a duplicate-key error when it opens
+
+### Changed
+- Toasts restyled to match the app
+- Coffee is the default brand color, and the app's brand color is used across the interface
+- Auth emails redesigned with the app logo and one consistent type scale, themed with the brand color
+
+### Technical
+- Better Auth 1.7 for sessions and email and password, with a MongoDB adapter
+- nodemailer for SMTP email
+- New `migrate:auth` script (`scripts/migrate-auth.ts`). It supports `--dry-run`, requires `--confirm` for writes, and never deletes documents
+- `.env.local.example` organized by section, with the auth and email block tidied
+
+## [4.3.0] - 12 Dec 2026
+
+### Added
+- Wiki: every discussed topic becomes a page you can search, with notes and outcomes anyone on the board can edit
+- Collections to organize pages by theme, team or project
+- Export a page as Markdown, or a collection or the whole wiki as a ZIP of Markdown files
+
+## [4.2.0] - 12 Dec 2026
+
+### Added
+- New Reports: pick 30 days, 90 days, 12 months or all time and see the change against the previous period
+- Activity chart, top proposers and voters, most voted topics, longest discussions, busiest weekdays, top words and most shared sites
+- A shortcut from Reports to Wrapped
+
+### Fixed
+- Links inside topic descriptions and one Wrapped slide used black instead of the brand color
+
+### Technical
+- Replaced D3 with shadcn charts (Recharts)
+
+## [4.1.0] - 12 Dec 2026
+
+### Added
+- Wrapped settings for admins: seconds per slide and music on by default
+- A generated soundtrack for Wrapped, with a mute button
+- Download Wrapped as a PNG summary card or as a vertical video with music, made in your browser
+
+## [4.0.0] - 12 Dec 2026
+
+### Breaking Changes
+- `APP_ENV` is now required (`develop`, `staging` or `production`) and must match `MONGODB_DB_NAME`
+  - The app and the migration scripts refuse to start without it
+  - Every `.env.local` and Vercel environment must set it
+
+### Added
+- Lean Coffee Wrapped: a full-screen, animated recap of a board for a year or a month, for the whole board or just you
+- Rich text topic descriptions with a formatting toolbar, a Markdown view and Markdown paste
+- A Links field on topics; links typed in the description move there automatically
+- A new app shell with a left sidebar, a board switcher and a user menu
+- Command menu (⌘K / Ctrl+K) with "Add a topic" first and boards ranked by use
+- Global settings for admins: brand color, board defaults and shortcuts
+- Unified feedback dialog (bug, idea or other) and a redesigned Feedback view
+- Rename participants (yourself, or anyone as an admin) and an announcement when you become an admin
+- Table and cards views for the board list
+- A soft chime when a discussion's time runs out
+- Environment guard and a database copy script for develop and staging
+
+### Changed
+- DM Sans across the app and a new login page
+- Redesigned timer panel, add-time dialog, time's up and topic vote dialogs
+- Unified board columns, topic cards and every dialog's heading and layout
+- Participants list with a row menu, presence dots and sorting by admin, online and name
+- Admins dialog shows names and offers a member picker
+- New brand loader and skeletons instead of the Lottie animation
+
+### Fixed
+- Real-time channels were never subscribed after a remount, so votes, topics and presence did not arrive
+- Removing a board admin always failed with "User not found"
+- The timer bar did not fill after adding time
+- Double scroll in the session sidebar on short screens
+
+### Technical
+- Updated Next.js to 16.5.1, Radix, lucide-react, Mongoose and tooling
+- Topic descriptions are sanitized on the server and before rendering
+
+## [3.0.0] - 16 Feb 2026
+
+### 🎉 Major Release — Multi-Board System
+
+### ⚠️ Breaking Changes
+- **`MONGODB_DB_NAME` is now required** — no default fallback; must be defined in `.env.local`
+- **All API routes are board-scoped** — `GET /api/topics`, `GET /api/topics/history`, `GET /api/settings`, `POST /api/settings` now require `boardId`
+- **Routing changed** — board UI moved from `/` to `/[boardSlug]` (e.g., `/xM0AJXRiit`); root `/` now shows the board list
+
+### Added
+- **Multi-board system** with unique nanoId-based URLs for each board
+  - Create, join, and share boards via URL
+  - Optional password protection for boards (bcrypt hashed)
+  - Board-scoped topics, settings, and Pusher channels
+- **Board admin management** — admins can invite other admins by email from the board list
+  - Shield icon on board cards for admin management
+  - Board creator cannot be removed from admins
+- **Board list landing page** — after login, users see their boards and can create new ones
+- **Share Board button** in sidebar — copies the board URL to clipboard
+- **`POST /api/boards`** — create a new board
+- **`GET /api/boards`** — list boards for a user
+- **`GET /api/boards/[slug]`** — get board by slug
+- **`POST /api/boards/[slug]/join`** — join a board (with optional password)
+- **`POST /api/boards/[slug]/admins`** — add admin (admin-only)
+- **`DELETE /api/boards/[slug]/admins`** — remove admin (admin-only)
+- **Join Board dialog** with password prompt for protected boards
+- **Create Board dialog** with optional password protection
+- **Migration documentation** at `docs/BOARD-MIGRATION.md`
+
+### Changed
+- **Board model** — new `admins` array field for board-level admin roles
+- **Topic model** — added `boardId` field (required, indexed)
+- **AppSettings model** — added `boardId` field (required, unique per board)
+- **User model** — added `boards` array to track board memberships
+- **Landing page** simplified to login → board list flow
+- **LoginForm** — shows board name context when accessing via board URL
+- **Sidebar** — dynamic board name, Share Board button, removed "AIR Board" label
+- **All Pusher channels** are now board-scoped (`lean-coffee-<boardId>`)
+- **Removed all "AIR" branding** — renamed to "Lean Coffee" throughout
+
+### 🛠️ Technical
+- **New dependencies**: `nanoid`, `bcryptjs`, `@types/bcryptjs`
+- **Board model** (`src/models/Board.ts`) with slug, name, password, admins, members
+- **Dynamic routing** via `src/app/[boardSlug]/page.tsx`
+- **Board-scoped hooks**: `useTopics(boardId)`, `useUsers(boardId)`
+- **Board-scoped Pusher**: `usePusherTopics({ boardId })`, channel names include boardId
+
 ## [2.0.1] - 16 Feb 2026
 
 ### 🔧 Maintenance

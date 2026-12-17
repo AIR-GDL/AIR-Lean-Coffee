@@ -6,7 +6,6 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 
 interface ColumnProps {
   id: ColumnType;
@@ -42,15 +41,17 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
   const isDraggableColumn = id === 'discussing' || id === 'discussed';
 
   return (
-    <div className={`flex flex-col flex-1 w-full h-full min-h-0 min-w-0 bg-card rounded-xl border shadow-sm transition-all overflow-hidden ${
-      isDraggableColumn && isOver ? 'border-2 border-dashed border-primary' : ''
-    }`}>
-      <div className="flex items-center justify-between px-4 py-3 border-b min-w-0 shrink-0">
-        <h2 className="text-base font-semibold text-foreground truncate">{title}</h2>
+    <div
+      className={`bg-muted/40 flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border transition-colors ${
+        isDraggableColumn && isOver ? 'border-primary bg-primary/5 border-dashed' : ''
+      }`}
+    >
+      <div className="flex h-12 min-w-0 shrink-0 items-center justify-between gap-2 px-4">
+        <h2 className="text-foreground truncate text-sm font-semibold">{title}</h2>
         {id !== 'actions' && (
-          <Badge variant="secondary" className="text-xs shrink-0">
+          <span className="bg-background text-muted-foreground inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border px-1.5 text-xs font-medium tabular-nums">
             {topics.length}
-          </Badge>
+          </span>
         )}
       </div>
 
@@ -65,18 +66,16 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
       {!children && (
         <div
           ref={setNodeRef}
-          className={`flex-1 min-h-0 min-w-0 overflow-hidden transition-colors ${
-            isDraggableColumn && isOver ? 'bg-primary/5' : ''
-          }`}
+          className="min-h-0 min-w-0 flex-1 overflow-hidden"
         >
           <div className="h-full overflow-y-auto">
-            <div className="p-3 space-y-2">
+            <div className="space-y-2 px-3 pb-3">
               {isToDiscussColumn ? (
                 <>
                   {topVotedTopics.length > 0 && (
-                    <div className="bg-[#005596]/[0.03] -mx-3 px-3 py-3 rounded-lg">
-                      <div className="text-xs font-semibold text-[#005596] uppercase tracking-wider mb-2">
-                        Top Voted
+                    <div>
+                      <div className="text-primary mb-2 px-1 text-[11px] font-semibold tracking-wider uppercase">
+                        Top voted
                       </div>
                       <SortableContext items={topVotedTopics.map(t => t._id)} strategy={verticalListSortingStrategy}>
                         <div className="space-y-2">
@@ -98,9 +97,9 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
                   )}
 
                   {newTopics.length > 0 && (
-                    <div className={topVotedTopics.length > 0 ? 'pt-1' : ''}>
-                      <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                        New Topics
+                    <div className={topVotedTopics.length > 0 ? 'pt-3' : ''}>
+                      <div className="text-muted-foreground mb-2 px-1 text-[11px] font-semibold tracking-wider uppercase">
+                        New topics
                       </div>
                       <SortableContext items={newTopics.map(t => t._id)} strategy={verticalListSortingStrategy}>
                         <div className="space-y-2">
@@ -121,7 +120,7 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
                   )}
 
                   {topics.length === 0 && (
-                    <div className="text-center text-muted-foreground py-8">
+                    <div className="text-muted-foreground rounded-lg border border-dashed py-8 text-center text-xs">
                       No topics yet
                     </div>
                   )}
@@ -146,7 +145,7 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
                   </SortableContext>
 
                   {topics.length === 0 && id !== 'actions' && (
-                    <div className="text-center text-muted-foreground py-8">
+                    <div className="text-muted-foreground rounded-lg border border-dashed py-8 text-center text-xs">
                       No topics yet
                     </div>
                   )}
@@ -158,12 +157,8 @@ export default function Column({ id, title, topics, user, onVote, onAddTopic, bu
       )}
 
       {onAddTopic && (
-        <div className="p-3 border-t shrink-0">
-          <Button
-            onClick={onAddTopic}
-            className="w-full bg-[#005596] hover:bg-[#004478] text-white"
-            size="lg"
-          >
+        <div className="shrink-0 border-t p-3">
+          <Button onClick={onAddTopic} className="w-full" size="lg">
             {buttonIcon || <Plus className="h-5 w-5" />}
             {buttonLabel || 'Add Topic'}
           </Button>

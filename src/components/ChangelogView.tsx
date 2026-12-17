@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
+import { ListSkeleton } from '@/components/ViewSkeletons';
 
 const renderInlineMarkdown = (text: string): React.ReactNode => {
   const parts: React.ReactNode[] = [];
@@ -99,11 +100,7 @@ export default function ChangelogView() {
       </header>
 
       <main className="flex-1 overflow-auto min-h-0 p-4">
-        {isLoading && (
-          <div className="flex items-center justify-center py-20">
-            <div className="text-xl font-semibold text-muted-foreground">Loading changelog...</div>
-          </div>
-        )}
+        {isLoading && <ListSkeleton rows={5} className="max-w-3xl mx-auto" />}
 
         {error && !isLoading && (
           <Card className="p-12 text-center">
@@ -129,7 +126,7 @@ export default function ChangelogView() {
               <Card key={entry.version} className="overflow-hidden">
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between mb-6">
-                    <Badge className="bg-[#005596] hover:bg-[#004478] text-white text-sm px-3 py-1">
+                    <Badge className="bg-primary hover:bg-primary-blue-hover text-white text-sm px-3 py-1">
                       v{entry.version}
                     </Badge>
                     <span className="text-sm text-muted-foreground">{formatDate(entry.date)}</span>
@@ -152,7 +149,7 @@ export default function ChangelogView() {
                                   key={`${entry.version}-s${sIdx}-i${iIdx}`}
                                   className={`flex items-start gap-2 text-sm text-foreground/80 ${isSubItem ? 'ml-5' : ''}`}
                                 >
-                                  <span className={`mt-1.5 flex-shrink-0 rounded-full ${isSubItem ? 'h-1 w-1 bg-muted-foreground/40' : 'h-1.5 w-1.5 bg-[#005596]'}`} />
+                                  <span className={`mt-1.5 flex-shrink-0 rounded-full ${isSubItem ? 'h-1 w-1 bg-muted-foreground/40' : 'h-1.5 w-1.5 bg-primary'}`} />
                                   <span className="break-words">{renderInlineMarkdown(displayText)}</span>
                                 </li>
                               );

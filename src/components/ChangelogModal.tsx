@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ScrollText } from 'lucide-react';
 import Modal from './Modal';
 import { formatDate } from '@/lib/date';
 import type { ChangelogEntry } from '@/lib/changelog-parser';
@@ -62,6 +63,8 @@ export default function ChangelogModal({ isOpen, onClose }: ChangelogModalProps)
       isOpen={isOpen}
       onClose={onClose}
       title="Changelog"
+      icon={ScrollText}
+      description="What changed in each version of Lean Coffee."
     >
       <div className="space-y-6 max-h-[600px] overflow-y-auto pr-4">
         {isLoading && (
@@ -107,7 +110,7 @@ export default function ChangelogModal({ isOpen, onClose }: ChangelogModalProps)
         <button
           onClick={onClose}
           className="w-full px-4 py-2 text-white rounded-lg hover:opacity-90 transition"
-          style={{ backgroundColor: '#005596' }}
+          style={{ backgroundColor: 'var(--primary-blue)' }}
         >
           Close
         </button>

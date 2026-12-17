@@ -1,23 +1,20 @@
 import type { Metadata } from "next";
-import { Open_Sans } from "next/font/google";
-import { Toaster } from "sonner";
+import { DM_Sans } from "next/font/google";
 import "./globals.css";
 import { LoaderProvider } from "@/context/LoaderContext";
 import { PusherProvider } from "@/context/PusherContext";
-import PreloadLink from "@/components/PreloadLink";
+import { GlobalSettingsProvider } from "@/components/GlobalSettingsProvider";
+import { AppToaster } from "@/components/AppToaster";
 
-const openSans = Open_Sans({
+const dmSans = DM_Sans({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-opensans",
+  variable: "--font-dm-sans",
 });
 
 export const metadata: Metadata = {
   title: "Lean Coffee",
   description: "A collaborative lean coffee board for productive discussions",
-  icons: {
-    icon: "/icon.ico",
-  },
 };
 
 export default function RootLayout({
@@ -26,9 +23,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${openSans.className} h-screen`} suppressHydrationWarning={true}>
+    <html lang="en" className={`${dmSans.variable} ${dmSans.className} h-screen`} suppressHydrationWarning={true}>
       <head>
-        <PreloadLink />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=shield,thumb_up,thumb_down,equal" />
         <style>{`
           .material-symbols-rounded {
@@ -42,25 +38,12 @@ export default function RootLayout({
       </head>
       <body className="antialiased flex flex-col h-screen overflow-hidden" suppressHydrationWarning={true}>
         <PusherProvider>
-          <LoaderProvider>
-            {children}
-          </LoaderProvider>
-          <Toaster
-            position="top-right"
-            theme="light"
-            richColors
-            closeButton
-            toastOptions={{
-              classNames: {
-                toast: 'group toast group-[.toaster]:bg-white group-[.toaster]:text-gray-900 group-[.toaster]:border-gray-200 group-[.toaster]:shadow-lg',
-                description: 'group-[.toast]:text-gray-600',
-                actionButton: 'group-[.toast]:bg-blue-600 group-[.toast]:text-white',
-                cancelButton: 'group-[.toast]:bg-gray-200 group-[.toast]:text-gray-900',
-                success: 'group-[.toaster]:bg-green-50 group-[.toaster]:text-green-900 group-[.toaster]:border-green-200',
-                error: 'group-[.toaster]:bg-red-50 group-[.toaster]:text-red-900 group-[.toaster]:border-red-200',
-              },
-            }}
-          />
+          <GlobalSettingsProvider>
+            <LoaderProvider>
+              {children}
+            </LoaderProvider>
+          </GlobalSettingsProvider>
+          <AppToaster />
         </PusherProvider>
       </body>
     </html>
