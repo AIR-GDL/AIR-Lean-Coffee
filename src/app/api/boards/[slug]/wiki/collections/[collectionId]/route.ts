@@ -27,7 +27,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const collection = await WikiCollection.findOneAndUpdate(
       { _id: collectionId, boardId: access.board._id },
       { $set: validation.value },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     );
     if (!collection) return NextResponse.json({ error: 'Collection not found' }, { status: 404 });
     await triggerBoardEvent(access.board._id, EVENTS.WIKI_UPDATED, {});

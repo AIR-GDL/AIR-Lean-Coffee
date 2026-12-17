@@ -57,7 +57,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const topic = await Topic.findOneAndUpdate(
       { _id: topicId, boardId: access.board._id, status: 'discussed' },
       { $set: update },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('wikiCollectionId wikiNotes wikiUpdatedAt wikiUpdatedBy');
     if (!topic) return NextResponse.json({ error: 'Page not found' }, { status: 404 });
 

@@ -65,7 +65,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const reporterBug = await BugReport.findByIdAndUpdate(
         id,
         { title: String(body.title).trim(), description: String(body.description).trim() },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
 
       return NextResponse.json(
@@ -117,7 +117,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         ...(body.severity ? { severity: body.severity } : {}),
         status: body.status,
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updatedBug) {

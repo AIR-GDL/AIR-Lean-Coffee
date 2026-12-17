@@ -237,7 +237,7 @@ export async function PUT(
     const topic = await Topic.findByIdAndUpdate(
       id,
       update,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!topic) {

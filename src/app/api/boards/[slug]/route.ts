@@ -131,7 +131,7 @@ export async function PATCH(
       mongoUpdate.$unset = { password: '' };
     }
 
-    const updated = await Board.findByIdAndUpdate(board._id, mongoUpdate, { new: true, runValidators: true }).lean();
+    const updated = await Board.findByIdAndUpdate(board._id, mongoUpdate, { returnDocument: 'after', runValidators: true }).lean();
     if (!updated) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
