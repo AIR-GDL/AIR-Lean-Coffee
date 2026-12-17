@@ -4,6 +4,7 @@ import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import User from '@/models/User';
 import type { BoardAdminSummary } from '@/types';
+import { findBoardBySlug } from '@/lib/server/boardSlugs';
 
 /**
  * Lists a board's admins, and the members who could become admins, with names and emails.
@@ -20,7 +21,7 @@ export async function GET(
     const me = auth.user;
     const { slug } = await params;
 
-    const board = await Board.findOne({ slug });
+    const board = await findBoardBySlug(slug);
     if (!board) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
@@ -92,7 +93,7 @@ export async function POST(
       );
     }
 
-    const board = await Board.findOne({ slug });
+    const board = await findBoardBySlug(slug);
 
     if (!board) {
       return NextResponse.json(
@@ -167,7 +168,7 @@ export async function DELETE(
       );
     }
 
-    const board = await Board.findOne({ slug });
+    const board = await findBoardBySlug(slug);
 
     if (!board) {
       return NextResponse.json(

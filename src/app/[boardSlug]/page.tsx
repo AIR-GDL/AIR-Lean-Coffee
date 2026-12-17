@@ -18,6 +18,7 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useUsers } from '@/hooks/useUsers';
 import { useCurrentUser, CURRENT_USER_KEY } from '@/hooks/useCurrentUser';
 import { usePresenceChannel } from '@/hooks/usePusher';
+import { useBoardChannel } from '@/hooks/useBoardChannel';
 import { EVENTS, type RealtimeEvent } from '@/lib/realtime';
 import { broadcastBoardEvent } from '@/lib/realtimeClient';
 import { updateUserRole, updateUserName, fetchBoardBySlug, joinBoard } from '@/lib/api';
@@ -70,6 +71,13 @@ export default function BoardPage() {
 
   const { users, mutate: mutateUsers } = useUsers(board?._id);
 
+  // An admin changed the board's link: move this open page to the new URL.
+  useBoardChannel(board?._id, {
+    [EVENTS.BOARD_UPDATED]: (data: { slug?: string }) => {
+      if (data?.slug && data.slug !== boardSlug) router.replace(`/${data.slug}`);
+    },
+  });
+
   // Presence is authorized against membership, so join first.
   const presenceBoardId = user && board?.members?.includes(user._id) ? board._id : undefined;
   const { onlineUsers } = usePresenceChannel(presenceBoardId);
@@ -83,7 +91,9 @@ export default function BoardPage() {
       try {
         const boardData = await fetchBoardBySlug(boardSlug);
         setBoard(boardData);
-        recordBoardVisit(boardSlug);
+        recordBoardVisit(boardData.slug);
+        // An old link resolves to the board: continue on its current link.
+        if (boardData.slug !== boardSlug) router.replace(`/${boardData.slug}`);
       } catch {
         setBoardError('Board not found');
       } finally {
@@ -91,7 +101,7 @@ export default function BoardPage() {
       }
     };
     loadBoard();
-  }, [boardSlug, currentUserId, isUserLoading]);
+  }, [boardSlug, currentUserId, isUserLoading, router]);
 
   // Derive membership status
   const isMember = !!(user && board && board.members?.includes(user._id));

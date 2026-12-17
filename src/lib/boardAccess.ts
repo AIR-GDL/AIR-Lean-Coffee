@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Board from '@/models/Board';
 import User from '@/models/User';
 import type { AppSessionUser } from '@/lib/server/session';
+import { findBoardBySlug } from '@/lib/server/boardSlugs';
 
 export type BoardAccess =
   | { error: string; status: number }
@@ -115,9 +116,7 @@ export async function isBoardAdmin(
  * Better Auth session by requireSessionUser) is a member, using the database.
  */
 export async function getBoardAccess(slug: string, requester: AppSessionUser): Promise<BoardAccess> {
-  const board = await Board.findOne({ slug })
-    .select('name slug admins members createdBy allowedEmailDomains')
-    .lean();
+  const board = await findBoardBySlug(slug);
   if (!board) return { error: 'Board not found', status: 404 };
 
   const requesterId = requester._id.toString();
