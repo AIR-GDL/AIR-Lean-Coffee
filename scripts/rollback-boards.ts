@@ -23,51 +23,27 @@
  */
 
 import { MongoClient, type Db, type Collection, type Document } from 'mongodb';
-import { readFileSync } from 'fs';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
 import { validateEnvironmentConfig } from '../src/lib/environment';
+import { loadEnvFile, printDatabaseTarget } from './load-env';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-// ── Load .env.local ────────────────────────────────────────
-function loadEnv(): void {
-  try {
-    const envPath = resolve(__dirname, '..', '.env.local');
-    const content = readFileSync(envPath, 'utf-8');
-    for (const line of content.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eqIndex = trimmed.indexOf('=');
-      if (eqIndex === -1) continue;
-      const key = trimmed.slice(0, eqIndex).trim();
-      const value = trimmed.slice(eqIndex + 1).trim();
-      if (!process.env[key]) {
-        process.env[key] = value;
-      }
-    }
-  } catch {
-    console.error('Could not load .env.local — make sure it exists');
-    process.exit(1);
-  }
-}
-
-loadEnv();
+// ── Load settings: shell exports win over .env.local ───────
+const envOrigins = loadEnvFile();
 
 const MONGODB_URI = process.env.MONGODB_URI;
 const MONGODB_DB_NAME = process.env.MONGODB_DB_NAME;
 
 if (!MONGODB_URI) {
-  console.error('ERROR: MONGODB_URI is not defined in .env.local');
+  console.error('ERROR: MONGODB_URI is not set. Export it in the shell or add it to .env.local.');
   process.exit(1);
 }
 
 if (!MONGODB_DB_NAME) {
-  console.error('ERROR: MONGODB_DB_NAME is not defined in .env.local');
+  console.error('ERROR: MONGODB_DB_NAME is not set. Export it in the shell or add it to .env.local.');
   process.exit(1);
 }
+
+printDatabaseTarget(envOrigins);
 
 // ── Environment guard and --confirm flag ───────────────────
 function runEnvironmentGuard(databaseName: string): void {

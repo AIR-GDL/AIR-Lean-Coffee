@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # copy-database.sh: copy one MongoDB database into an environment database.
 #
-# Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]
+# Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production]
 #
 # The connection string is read from MONGODB_URI in the environment only. It is
 # never printed, never passed as an argument, and reaches mongodump and
 # mongorestore through a private YAML config file that is removed on exit.
 # Exit codes: 0 success, 1 refused or failed, 2 usage error.
+#
+# Production is a target only for air-lean-coffee -> lean-coffee, and only with
+# --allow-production plus a typed confirmation of the target name at an
+# interactive prompt. --dry-run never prompts and never writes.
 #
 # Check order (design D4): arguments, target, source, tools, MONGODB_URI, then
 # any network call. Bash 3.2 compatible (macOS system bash).
@@ -21,6 +25,9 @@ REPO_ROOT=""
 SOURCE_DB=""
 TARGET_DB=""
 DRY_RUN=0
+ALLOW_PRODUCTION=0
+BACKUP_DIR=""
+TARGET_POPULATED=0
 WORK_DIR=""
 DUMP_DIR=""
 LOG_FILE=""
@@ -44,23 +51,31 @@ trap 'exit 143' TERM
 
 print_usage() {
   cat <<'EOF'
-Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]
+Usage: bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-production]
 
 Copies one MongoDB database into an environment database on the cluster named
-by MONGODB_URI. Writes only to a target that is empty.
+by MONGODB_URI. develop and staging targets must be empty. The production target
+(lean-coffee) may already hold data: it is backed up first and then replaced.
 
 Sources:  lean-coffee, air-lean-coffee (read only)
 Targets:  lean-coffee-develop, lean-coffee-staging
+          lean-coffee (production) only from air-lean-coffee, with --allow-production
 
 Runbook invocations:
   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --dry-run
   bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging
   bash scripts/copy-database.sh lean-coffee lean-coffee-develop --dry-run
   bash scripts/copy-database.sh lean-coffee lean-coffee-develop
+  bash scripts/copy-database.sh air-lean-coffee lean-coffee --dry-run --allow-production
+  bash scripts/copy-database.sh air-lean-coffee lean-coffee --allow-production
 
 Options:
-  --dry-run   Print the plan and source counts. Reads only, writes nothing.
-  -h, --help  Print this usage text.
+  --dry-run          Print the plan and source counts. Reads only, writes nothing, never prompts.
+  --allow-production Required to use lean-coffee as the target. Production runs then ask you to
+                     type "lean-coffee" at an interactive prompt. Before the restore, the current
+                     lean-coffee is dumped to ./backups/lean-coffee-<UTC timestamp>/ and that path
+                     is printed. The copy aborts if the backup fails.
+  -h, --help         Print this usage text.
 
 Environment:
   MONGODB_URI   Required. Read from the environment only. Never pass it as an argument.
@@ -95,12 +110,15 @@ parse_arguments() {
       --dry-run)
         DRY_RUN=1
         ;;
+      --allow-production)
+        ALLOW_PRODUCTION=1
+        ;;
       -h|--help)
         print_usage
         exit 0
         ;;
       -*)
-        echo "error: unknown option. Only --dry-run is accepted." >&2
+        echo "error: unknown option. Only --dry-run and --allow-production are accepted." >&2
         print_usage >&2
         exit 2
         ;;
@@ -130,11 +148,17 @@ parse_arguments() {
 }
 
 check_target() {
-  if [[ "$TARGET_DB" == "$PRODUCTION_DB" || "$TARGET_DB" == "$LEGACY_DB" ]]; then
-    refuse "'$TARGET_DB' is a protected database and can never be a copy target."
+  if [[ "$TARGET_DB" == "$LEGACY_DB" ]]; then
+    refuse "'$LEGACY_DB' is the legacy database and can never be a copy target."
+  fi
+  if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
+    if [[ "$ALLOW_PRODUCTION" -ne 1 ]]; then
+      refuse "'$PRODUCTION_DB' is the production database. Pass --allow-production to use it as a target."
+    fi
+    return 0
   fi
   if ! is_member "$TARGET_DB" lean-coffee-develop lean-coffee-staging; then
-    refuse "target must be lean-coffee-develop or lean-coffee-staging, got '$TARGET_DB'."
+    refuse "target must be lean-coffee-develop, lean-coffee-staging or lean-coffee (with --allow-production), got '$TARGET_DB'."
   fi
 }
 
@@ -144,6 +168,9 @@ check_source() {
   fi
   if ! is_member "$SOURCE_DB" lean-coffee air-lean-coffee; then
     refuse "source must be lean-coffee or air-lean-coffee, got '$SOURCE_DB'."
+  fi
+  if [[ "$TARGET_DB" == "$PRODUCTION_DB" && "$SOURCE_DB" != "$LEGACY_DB" ]]; then
+    refuse "the production target only accepts '$LEGACY_DB' as the source, got '$SOURCE_DB'."
   fi
 }
 
@@ -253,7 +280,18 @@ sorted_counts() {
 
 check_target_empty() {
   local populated
+  local with_collections
   populated="$(printf '%s\n' "$TARGET_COUNTS" | awk -F'\t' 'NF == 2 && $2 + 0 > 0 { n++ } END { print n + 0 }')"
+  with_collections="$(printf '%s\n' "$TARGET_COUNTS" | awk -F'\t' 'NF == 2 { n++ } END { print n + 0 }')"
+
+  if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
+    # Production may already hold data. It is backed up and replaced, never merged.
+    if [[ "$with_collections" -gt 0 ]]; then
+      TARGET_POPULATED=1
+    fi
+    return 0
+  fi
+
   if [[ "$populated" -gt 0 ]]; then
     refuse "target '$TARGET_DB' already contains documents in $populated collection(s). Nothing was changed."
   fi
@@ -262,9 +300,52 @@ check_target_empty() {
 print_plan() {
   echo "Copy plan"
   echo "  Source: $SOURCE_DB (read only)"
-  echo "  Target: $TARGET_DB (empty, verified)"
+  if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
+    echo "  Target: $TARGET_DB (PRODUCTION; existing data is backed up, then replaced)"
+    echo "Current production collections and document counts (will be backed up):"
+    format_counts "$TARGET_COUNTS"
+  else
+    echo "  Target: $TARGET_DB (empty, verified)"
+  fi
   echo "Source collections and document counts:"
   format_counts "$SOURCE_COUNTS"
+}
+
+# Production needs --allow-production (checked earlier) and the operator typing the
+# target name. An interactive terminal is required so the answer cannot come from a pipe.
+confirm_production() {
+  local answer=""
+  if [[ "$TARGET_DB" != "$PRODUCTION_DB" ]]; then
+    return 0
+  fi
+  if [[ ! -t 0 ]]; then
+    refuse "production copy needs an interactive terminal to type the confirmation. Nothing was changed."
+  fi
+  read -r -p "Type $PRODUCTION_DB to replace production with $SOURCE_DB: " answer || true
+  if [[ "$answer" != "$PRODUCTION_DB" ]]; then
+    refuse "confirmation did not match '$PRODUCTION_DB'. Nothing was changed."
+  fi
+}
+
+# Dumps the current target before any restore. Aborts when the dump fails.
+backup_target() {
+  local timestamp
+  timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  BACKUP_DIR="$REPO_ROOT/backups/${TARGET_DB}-${timestamp}"
+  if ! mkdir -p "$BACKUP_DIR"; then
+    refuse "could not create the backup folder. Nothing was changed."
+  fi
+
+  echo "Backing up current $TARGET_DB before the restore..."
+  if ! run_logged "mongodump backup" mongodump --config="$CONFIG_FILE" --db="$TARGET_DB" --out="$BACKUP_DIR"; then
+    echo "error: backup of $TARGET_DB failed. Nothing was restored." >&2
+    exit 1
+  fi
+  if [[ ! -d "$BACKUP_DIR/$TARGET_DB" ]]; then
+    echo "error: backup of $TARGET_DB failed: no dump folder was written. Nothing was restored." >&2
+    exit 1
+  fi
+  echo "Backup complete: $BACKUP_DIR"
 }
 
 # Writes the connection string into a YAML file that holds only the uri key.
@@ -285,9 +366,16 @@ run_copy() {
   echo "Restoring into $TARGET_DB..."
   # Restore from the dump root with --nsInclude so the namespace rename applies.
   # Pointing --dir at the database subfolder made the rename match nothing.
-  run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" \
-    --nsInclude="${SOURCE_DB}.*" \
-    --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
+  # Production replaces its collections (--drop) because it was backed up first.
+  if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
+    run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" --drop \
+      --nsInclude="${SOURCE_DB}.*" \
+      --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
+  else
+    run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" \
+      --nsInclude="${SOURCE_DB}.*" \
+      --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
+  fi
   RESTORE_LOG_TAIL="$(tail -n 8 "$LOG_FILE" | redact_stream)"
 
   TARGET_COUNTS="$(count_collections "$TARGET_DB")"
@@ -325,12 +413,22 @@ main() {
 
   print_plan
   if [[ "$DRY_RUN" -eq 1 ]]; then
+    if [[ "$TARGET_POPULATED" -eq 1 ]]; then
+      echo "Dry run: a real run would first back up $TARGET_DB to ./backups/${TARGET_DB}-<UTC timestamp>/."
+    fi
     echo "Dry run: nothing was dumped or written."
     exit 0
   fi
 
+  confirm_production
   write_config
+  if [[ "$TARGET_POPULATED" -eq 1 ]]; then
+    backup_target
+  fi
   run_copy
+  if [[ -n "$BACKUP_DIR" ]]; then
+    echo "Backup of the previous $TARGET_DB is kept at $BACKUP_DIR"
+  fi
 }
 
 main "$@"
