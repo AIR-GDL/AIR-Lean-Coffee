@@ -6,7 +6,8 @@ import { TopicLinksField } from './TopicLinks';
 import { RichTextEditor } from './RichTextEditor';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DndContext, DragEndEvent, DragOverlay, pointerWithin, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { User, TimerSettings, ColumnType } from '@/types';
+import { User, TimerSettings, ColumnType, type Topic } from '@/types';
+import { getRoundSeconds } from '@/lib/discussionTime';
 import { useTopics } from '@/hooks/useTopics';
 import { useUsers } from '@/hooks/useUsers';
 import { usePusher } from '@/hooks/usePusher';
@@ -80,6 +81,16 @@ const columnIdToStatus = (columnId: ColumnType): 'to-discuss' | 'discussing' | '
   };
   return mapping[columnId] || 'to-discuss';
 };
+
+/** Seconds to bank for the round running on a topic, limited to that round's allowed length. */
+function getTopicRoundSeconds(topic: Topic | undefined, startTime: number, fallbackDurationMinutes: number) {
+  return getRoundSeconds({
+    startTime,
+    now: Date.now(),
+    durationMinutes: topic?.discussionDurationMinutes ?? fallbackDurationMinutes,
+    extraSeconds: topic?.discussionExtraSeconds ?? null,
+  });
+}
 
 export default function Board({ 
   user: initialUser, 
@@ -621,8 +632,7 @@ export default function Board({
       // Calculate elapsed time if topic is currently being discussed
       let totalTime = topic.totalTimeDiscussed || 0;
       if (topic.status === 'discussing' && timerSettings.startTime) {
-        const elapsedSeconds = Math.floor((Date.now() - timerSettings.startTime) / 1000);
-        totalTime += elapsedSeconds;
+        totalTime += getTopicRoundSeconds(topic, timerSettings.startTime, timerSettings.durationMinutes);
       }
 
       await updateTopic(topicId, {
@@ -723,9 +733,8 @@ export default function Board({
     const currentTopicId = timerSettings.currentTopicId;
     if (currentTopicId && timerSettings.startTime) {
       try {
-        const elapsedSeconds = Math.floor((Date.now() - timerSettings.startTime) / 1000);
         const currentTopic = topics.find(t => t._id === currentTopicId);
-        const totalTime = (currentTopic?.totalTimeDiscussed || 0) + elapsedSeconds;
+        const totalTime = (currentTopic?.totalTimeDiscussed || 0) + getTopicRoundSeconds(currentTopic, timerSettings.startTime, timerSettings.durationMinutes);
 
         await updateTopic(currentTopicId, {
           status: 'discussed',
@@ -780,9 +789,8 @@ export default function Board({
       const currentTopicId = timerSettings.currentTopicId;
       if (currentTopicId && timerSettings.startTime) {
         try {
-          const elapsedSeconds = Math.floor((Date.now() - timerSettings.startTime) / 1000);
           const currentTopic = topics.find(t => t._id === currentTopicId);
-          const totalTime = (currentTopic?.totalTimeDiscussed || 0) + elapsedSeconds;
+          const totalTime = (currentTopic?.totalTimeDiscussed || 0) + getTopicRoundSeconds(currentTopic, timerSettings.startTime, timerSettings.durationMinutes);
 
           await updateTopic(currentTopicId, {
             status: 'discussed',
@@ -815,8 +823,11 @@ export default function Board({
 
       // Persist the extra time so a reload resumes it, and bank the round that
       // just ended so it still counts toward the topic's discussion time.
-      const roundSeconds = timerSettings.startTime ? Math.max(0, Math.floor((newStartTime - timerSettings.startTime) / 1000)) : 0;
-      const previousTotal = topics.find((topic) => topic._id === topicId)?.totalTimeDiscussed ?? 0;
+      const currentTopic = topics.find((topic) => topic._id === topicId);
+      const roundSeconds = timerSettings.startTime
+        ? getTopicRoundSeconds(currentTopic, timerSettings.startTime, timerSettings.durationMinutes)
+        : 0;
+      const previousTotal = currentTopic?.totalTimeDiscussed ?? 0;
       updateTopic(topicId, {
         status: 'discussing',
         discussionStartTime: new Date(newStartTime).toISOString(),
@@ -916,9 +927,8 @@ export default function Board({
     const currentTopicId = timerSettings.currentTopicId;
     if (currentTopicId && timerSettings.startTime) {
       try {
-        const ds = Math.floor((Date.now() - timerSettings.startTime) / 1000);
         const currentTopic = topics.find(t => t._id === currentTopicId);
-        const totalTime = (currentTopic?.totalTimeDiscussed || 0) + ds;
+        const totalTime = (currentTopic?.totalTimeDiscussed || 0) + getTopicRoundSeconds(currentTopic, timerSettings.startTime, timerSettings.durationMinutes);
 
         await updateTopic(currentTopicId, {
           status: 'discussed',
