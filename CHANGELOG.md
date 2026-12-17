@@ -2,6 +2,13 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.0.4] - 17 Dec 2026
+
+### Fixed
+- Discussion time counts only the active round: time spent voting, waiting after the timer ran out, or leaving a topic open no longer adds hours.
+- Wrapped, Reports and the Wiki cap discussion times that were inflated by older data, so totals and the longest discussion look realistic.
+- Wrapped and Reports show people's names instead of part of their email address when a voter's account is known.
+
 ## [5.0.3] - 17 Dec 2026
 
 ### Fixed
