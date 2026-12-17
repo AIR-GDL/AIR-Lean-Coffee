@@ -3,6 +3,8 @@ import { nanoid } from 'nanoid';
 
 export interface IBoard extends Document {
   slug: string;
+  /** Earlier links that still resolve to this board, newest first, capped at 10. */
+  previousSlugs: string[];
   name: string;
   password?: string;
   createdBy: mongoose.Types.ObjectId;
@@ -20,6 +22,11 @@ const BoardSchema = new Schema<IBoard>({
     required: true,
     unique: true,
     default: () => nanoid(10),
+    index: true,
+  },
+  previousSlugs: {
+    type: [String],
+    default: [],
     index: true,
   },
   name: {

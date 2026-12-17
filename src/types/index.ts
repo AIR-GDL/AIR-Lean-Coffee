@@ -97,6 +97,8 @@ export interface CreateTopicRequest {
 export interface CreateBoardRequest {
   name: string;
   password?: string;
+  /** Optional custom board link. Omit it to get a random one. */
+  slug?: string;
 }
 
 export interface JoinBoardRequest {
