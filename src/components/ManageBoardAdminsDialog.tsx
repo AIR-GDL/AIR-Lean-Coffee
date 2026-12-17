@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import useSWR from 'swr';
-import { ChevronsUpDown, Crown, Eye, EyeOff, KeyRound, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
+import { ChevronsUpDown, Crown, KeyRound, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
 import { DialogHeading } from '@/components/DialogHeading';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { Board, BoardAdminSummary, User } from '@/types';
 import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin, updateBoardSettings } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -16,7 +17,6 @@ import {
   Dialog,
   DialogContent,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import {
   Command,
   CommandEmpty,
@@ -99,7 +99,6 @@ function BoardPasswordSection({ board, onUpdated }: { board: Board; onUpdated: (
   const [hasPassword, setHasPassword] = useState(board.hasPassword);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false);
@@ -158,10 +157,9 @@ function BoardPasswordSection({ board, onUpdated }: { board: Board; onUpdated: (
             {hasPassword ? 'This board asks for a password to join.' : 'Anyone with the link can join.'}
           </FieldDescription>
           <div className="flex items-start gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Input
+            <div className="min-w-0 flex-1">
+              <PasswordInput
                 id="board-password"
-                type={isPasswordVisible ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => handlePasswordChange(event.target.value)}
@@ -169,16 +167,7 @@ function BoardPasswordSection({ board, onUpdated }: { board: Board; onUpdated: (
                 maxLength={MAX_BOARD_PASSWORD_LENGTH}
                 placeholder={hasPassword ? 'New password' : 'Enter a password'}
                 disabled={isSaving || isRemoving}
-                className="pr-10"
               />
-              <button
-                type="button"
-                onClick={() => setIsPasswordVisible((visible) => !visible)}
-                aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
-                className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex items-center px-3 transition-colors"
-              >
-                {isPasswordVisible ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-              </button>
             </div>
             <Button type="submit" variant="outline" disabled={isSaving || isRemoving}>
               {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}

@@ -7,6 +7,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -83,9 +84,8 @@ export default function CreateBoardDialog({ open, onOpenChange, onCreate }: Crea
             {usePassword && (
               <div className="space-y-2">
                 <Label htmlFor="board-password">Password</Label>
-                <Input
+                <PasswordInput
                   id="board-password"
-                  type="password"
                   placeholder="Enter a password for this board"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

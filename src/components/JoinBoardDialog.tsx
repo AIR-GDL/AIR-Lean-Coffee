@@ -7,7 +7,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { Label } from '@/components/ui/label';
 import { Lock } from 'lucide-react';
 import { DialogHeading } from '@/components/DialogHeading';
@@ -53,9 +53,8 @@ export default function JoinBoardDialog({ boardName, onJoin, onCancel }: JoinBoa
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="board-password">Board Password</Label>
-              <Input
+              <PasswordInput
                 id="board-password"
-                type="password"
                 placeholder="Enter board password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
