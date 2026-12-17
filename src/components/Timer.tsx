@@ -1,6 +1,7 @@
 'use client';
 
 import { TopicLinkChips } from '@/components/TopicLinks';
+import { toLinkTitleMap } from '@/lib/topicLinks';
 import { useEffect, useRef, useState } from 'react';
 import { Square, TimerReset } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ interface TimerTopic {
   description?: string;
   author?: string;
   links?: string[];
+  linkTitles?: { url: string; title: string }[];
 }
 
 interface TimerProps {
@@ -156,7 +158,7 @@ export default function Timer({
 
         {topic && ((topic.links && topic.links.length > 0) || topic.author) && (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
-            {topic.links && topic.links.length > 0 ? <TopicLinkChips links={topic.links} /> : <span />}
+            {topic.links && topic.links.length > 0 ? <TopicLinkChips links={topic.links} titles={toLinkTitleMap(topic.linkTitles)} /> : <span />}
             {topic.author && (
               <span className="text-muted-foreground flex items-center gap-2 text-xs">
                 <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full text-[10px] font-semibold">

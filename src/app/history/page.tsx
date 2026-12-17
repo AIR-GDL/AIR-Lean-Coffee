@@ -1,6 +1,6 @@
 'use client';
 
-import { getTopicLinks } from '@/lib/topicLinks';
+import { getTopicLinks, toLinkTitleMap } from '@/lib/topicLinks';
 import { TopicLinkChips } from '@/components/TopicLinks';
 import { RichTextContent } from '@/components/RichTextContent';
 import { useEffect, useState } from 'react';
@@ -133,7 +133,7 @@ export default function HistoryPage() {
                       {topic.description && (
                         <RichTextContent value={topic.description} className="text-foreground/80 mb-3" />
                       )}
-                      <TopicLinkChips links={getTopicLinks(topic)} className="mb-3" />
+                      <TopicLinkChips links={getTopicLinks(topic)} titles={toLinkTitleMap(topic.linkTitles)} className="mb-3" />
                       <Separator className="my-3" />
                       <div className="flex items-center gap-6 text-sm text-muted-foreground">
                         <div className="flex items-center gap-2">

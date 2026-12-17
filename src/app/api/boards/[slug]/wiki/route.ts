@@ -16,7 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const [collections, topics] = await Promise.all([
       WikiCollection.find({ boardId: access.board._id }).sort({ name: 1 }).lean(),
       Topic.find({ boardId: access.board._id, status: 'discussed' })
-        .select('title description links author votes createdAt discussedAt totalTimeDiscussed wikiCollectionId wikiNotes wikiUpdatedAt wikiUpdatedBy')
+        .select('title description links linkTitles author votes createdAt discussedAt totalTimeDiscussed wikiCollectionId wikiNotes wikiUpdatedAt wikiUpdatedBy')
         .sort({ discussedAt: -1, createdAt: -1 })
         .lean(),
     ]);
@@ -41,6 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           title: topic.title,
           description: topic.description ?? '',
           links: topic.links ?? [],
+          linkTitles: topic.linkTitles ?? [],
           author: topic.author,
           votes: topic.votes ?? 0,
           createdAt: new Date(topic.createdAt).toISOString(),

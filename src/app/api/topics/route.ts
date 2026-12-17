@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sanitizeTopicLinks } from '@/lib/topicLinks';
+import { sanitizeLinkTitles, sanitizeTopicLinks } from '@/lib/topicLinks';
 import { sanitizeTopicHtml } from '@/lib/richText';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
@@ -36,7 +36,8 @@ export async function POST(request: NextRequest) {
     await connectDB();
     
     const body = await request.json();
-    const { title, description, links, author, boardId } = body;
+    const { title, description, links, linkTitles, author, boardId } = body;
+    const cleanLinks = sanitizeTopicLinks(links);
 
     if (!title || !author || !boardId) {
       return NextResponse.json(
@@ -49,7 +50,8 @@ export async function POST(request: NextRequest) {
       boardId,
       title,
       description: sanitizeTopicHtml(typeof description === 'string' ? description : ''),
-      links: sanitizeTopicLinks(links),
+      links: cleanLinks,
+      linkTitles: sanitizeLinkTitles(linkTitles, cleanLinks),
       author,
       votes: 0,
       status: 'to-discuss',

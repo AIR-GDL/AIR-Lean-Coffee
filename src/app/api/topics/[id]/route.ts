@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sanitizeTopicLinks } from '@/lib/topicLinks';
+import { sanitizeLinkTitles, sanitizeTopicLinks } from '@/lib/topicLinks';
 import { sanitizeTopicHtml } from '@/lib/richText';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
@@ -195,6 +195,13 @@ export async function PUT(
     const update = { ...body };
     if (typeof body.description === 'string') update.description = sanitizeTopicHtml(body.description);
     if (body.links !== undefined) update.links = sanitizeTopicLinks(body.links);
+    if (body.linkTitles !== undefined) {
+      const linksForTitles = (update.links as string[] | undefined) ?? (await Topic.findById(id).select('links').lean())?.links ?? [];
+      update.linkTitles = sanitizeLinkTitles(body.linkTitles, linksForTitles);
+    } else if (body.links !== undefined) {
+      const existing = (await Topic.findById(id).select('linkTitles').lean())?.linkTitles ?? [];
+      update.linkTitles = sanitizeLinkTitles(existing, update.links as string[]);
+    }
     const topic = await Topic.findByIdAndUpdate(
       id,
       update,

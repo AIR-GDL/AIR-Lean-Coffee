@@ -144,7 +144,14 @@ export function buildPageMarkdown(page: WikiPage, collection: WikiCollection | u
   if (description) sections.push(`## Context\n\n${description}`);
   const notes = htmlToMarkdown(page.notes);
   sections.push(`## Notes and outcomes\n\n${notes || '_No notes yet._'}`);
-  if (page.links.length > 0) sections.push(`## Links\n\n${page.links.map((link) => `- <${link}>`).join('\n')}`);
+  if (page.links.length > 0) {
+    const titles = new Map((page.linkTitles ?? []).map((entry) => [entry.url, entry.title]));
+    const items = page.links.map((link) => {
+      const title = titles.get(link);
+      return title ? `- [${title.replace(/([\\[\]])/g, '\\$1')}](<${link}>)` : `- <${link}>`;
+    });
+    sections.push(`## Links\n\n${items.join('\n')}`);
+  }
 
   return `${frontMatter}\n\n${sections.join('\n\n')}\n`;
 }

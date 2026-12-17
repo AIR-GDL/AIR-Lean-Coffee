@@ -5,6 +5,7 @@ export interface ITopic extends Document {
   title: string;
   description?: string;
   links: string[]; // External links for the topic (http/https only)
+  linkTitles: { url: string; title: string }[]; // Optional display text per link
   author: string;
   votes: number;
   votedBy: string[]; // Array of user emails who voted
@@ -44,6 +45,10 @@ const TopicSchema = new Schema<ITopic>({
   },
   links: {
     type: [String],
+    default: [],
+  },
+  linkTitles: {
+    type: [{ url: { type: String, required: true }, title: { type: String, required: true }, _id: false }],
     default: [],
   },
   author: {

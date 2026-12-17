@@ -417,3 +417,18 @@ export function updateWikiPage(
     { method: 'PATCH', body: JSON.stringify(data) },
   );
 }
+
+/** Reads a page's title on the server so a link can show friendly display text. */
+export async function fetchLinkTitle(url: string, requestedByEmail: string): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/link-preview?url=${encodeURIComponent(url)}`, {
+      headers: { 'X-Requested-By-Email': requestedByEmail },
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { title?: string | null };
+    return data.title ?? null;
+  } catch {
+    return null;
+  }
+}

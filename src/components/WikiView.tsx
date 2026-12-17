@@ -40,6 +40,7 @@ import { RichTextContent } from '@/components/RichTextContent';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { SearchTrigger } from '@/components/SearchTrigger';
 import { TopicLinkChips } from '@/components/TopicLinks';
+import { toLinkTitleMap } from '@/lib/topicLinks';
 import { ListSkeleton } from '@/components/ViewSkeletons';
 import {
   AlertDialog,
@@ -322,7 +323,7 @@ function PageDetail({
       {page.links.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Links</h3>
-          <TopicLinkChips links={page.links} />
+          <TopicLinkChips links={page.links} titles={toLinkTitleMap(page.linkTitles)} />
         </section>
       )}
 

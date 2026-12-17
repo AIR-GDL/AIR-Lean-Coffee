@@ -9,13 +9,13 @@ const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
 export function normalizeTopicLink(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > MAX_LINK_LENGTH) return null;
+  if (!trimmed || trimmed.length > MAX_LINK_LENGTH || /\s/.test(trimmed)) return null;
 
   const withProtocol = /^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const url = new URL(withProtocol);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    if (!url.hostname.includes('.')) return null;
+    if (!url.hostname.includes('.') || !/^[a-z\d.-]+$|^\[[\da-f:.]+\]$/i.test(url.hostname)) return null;
     return url.toString();
   } catch {
     return null;
@@ -82,4 +82,53 @@ export function mergeTopicLinks(current: string[], incoming: string[]) {
     accepted.push(raw);
   }
   return { links, accepted };
+}
+
+export const MAX_LINK_TITLE_LENGTH = 120;
+
+/** Display text saved for a link, shown instead of the raw URL. */
+export interface LinkTitle {
+  url: string;
+  title: string;
+}
+
+/** Map of URL to display text, for quick lookups in the UI. */
+export type LinkTitleMap = Record<string, string>;
+
+/** Collapses whitespace, strips control characters and caps the length. */
+export function cleanLinkTitle(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  return cleaned.length > MAX_LINK_TITLE_LENGTH ? `${cleaned.slice(0, MAX_LINK_TITLE_LENGTH - 1)}…` : cleaned;
+}
+
+/** Keeps only display texts for links that are on the topic. */
+export function sanitizeLinkTitles(value: unknown, links: string[]): LinkTitle[] {
+  if (!Array.isArray(value)) return [];
+  const titles: LinkTitle[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const url = normalizeTopicLink((item as { url?: unknown }).url);
+    const title = cleanLinkTitle((item as { title?: unknown }).title);
+    if (!url || !title || !links.includes(url) || titles.some((entry) => entry.url === url)) continue;
+    titles.push({ url, title });
+  }
+  return titles;
+}
+
+export function toLinkTitleMap(titles: LinkTitle[] | undefined | null): LinkTitleMap {
+  const map: LinkTitleMap = {};
+  for (const entry of titles ?? []) map[entry.url] = entry.title;
+  return map;
+}
+
+export function fromLinkTitleMap(links: string[], map: LinkTitleMap): LinkTitle[] {
+  return links.filter((url) => map[url]).map((url) => ({ url, title: map[url] }));
+}
+
+export function areSameLinkTitles(a: LinkTitleMap, b: LinkTitleMap): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }

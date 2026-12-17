@@ -1,6 +1,6 @@
 'use client';
 
-import { Archive, Link2, Loader2, MessageSquareText, MessagesSquare, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
+import { Archive, Link2, Loader2, MessageSquareText, MessagesSquare, Pencil, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import { DialogHeading, DialogSubject } from '@/components/DialogHeading';
 import {
   AlertDialog,
@@ -9,7 +9,7 @@ import {
   AlertDialogFooter,
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
-import { areSameLinks, getTopicLinks, mergeTopicLinks } from '@/lib/topicLinks';
+import { areSameLinkTitles, areSameLinks, fromLinkTitleMap, getTopicLinks, mergeTopicLinks, toLinkTitleMap, type LinkTitleMap } from '@/lib/topicLinks';
 import { TopicLinkChips, TopicLinksField } from '@/components/TopicLinks';
 import { toPlainText } from '@/lib/richText';
 import { RichTextContent } from '@/components/RichTextContent';
@@ -36,14 +36,22 @@ interface TopicCardProps {
   onDelete?: (topicId: string) => void;
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  'to-discuss': 'To discuss',
+  discussing: 'Discussing',
+  discussed: 'Discussed',
+};
+
 export default function TopicCard({ topic, user, onVote, canVote, isDraggable = true, onUpdate, onDelete }: TopicCardProps) {
   const [showModal, setShowModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [editedTitle, setEditedTitle] = useState(topic.title);
   const [editedDescription, setEditedDescription] = useState(topic.description || '');
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleteConfirming, setIsDeleteConfirming] = useState(false);
   const [deleteCountdown, setDeleteCountdown] = useState(5);
   const [editedLinks, setEditedLinks] = useState<string[]>(topic.links ?? []);
+  const [editedLinkTitles, setEditedLinkTitles] = useState<LinkTitleMap>(() => toLinkTitleMap(topic.linkTitles));
   const handleExtractLinks = (links: string[]) => {
     const { links: merged, accepted } = mergeTopicLinks(editedLinks, links);
     setEditedLinks(merged);
@@ -84,13 +92,29 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
     }
   };
 
-  const handleCardClick = () => {
-    setShowModal(true);
+  const resetDraft = () => {
     setEditedTitle(topic.title);
     setEditedDescription(topic.description || '');
     setEditedLinks(topic.links ?? []);
+    setEditedLinkTitles(toLinkTitleMap(topic.linkTitles));
+  };
+
+  const handleCardClick = () => {
+    setShowModal(true);
+    setIsEditing(false);
+    resetDraft();
     setIsDeleteConfirming(false);
     setDeleteCountdown(5);
+  };
+
+  const handleStartEditing = () => {
+    resetDraft();
+    setIsEditing(true);
+  };
+
+  const handleCancelEditing = () => {
+    resetDraft();
+    setIsEditing(false);
   };
 
   const handleTitleChange = (value: string) => {
@@ -110,9 +134,9 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
         title: editedTitle.trim(),
         description: editedDescription.trim(),
         links: editedLinks,
+        linkTitles: fromLinkTitleMap(editedLinks, editedLinkTitles),
       });
-      setShowModal(false);
-      setEditedLinks(topic.links ?? []);
+      setIsEditing(false);
       if (onUpdate) onUpdate();
     } catch (error) {
       console.error('Failed to update topic:', error);
@@ -124,9 +148,8 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
 
   const handleCloseModal = () => {
     setShowModal(false);
-    setEditedTitle(topic.title);
-    setEditedDescription(topic.description || '');
-    setEditedLinks(topic.links ?? []);
+    setIsEditing(false);
+    resetDraft();
     setIsDeleteConfirming(false);
     setDeleteCountdown(5);
   };
@@ -166,7 +189,12 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
   const hasChanges =
     editedTitle !== topic.title ||
     editedDescription !== (topic.description || '') ||
-    !areSameLinks(editedLinks, topic.links ?? []);
+    !areSameLinks(editedLinks, topic.links ?? []) ||
+    !areSameLinkTitles(
+      toLinkTitleMap(fromLinkTitleMap(editedLinks, editedLinkTitles)),
+      toLinkTitleMap(topic.linkTitles),
+    );
+  const linkTitles = toLinkTitleMap(topic.linkTitles);
   const cardLinks = getTopicLinks(topic);
 
   return (
@@ -264,19 +292,56 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
       <Modal
         isOpen={showModal}
         onClose={handleCloseModal}
-        icon={isDeleteConfirming ? Trash2 : MessageSquareText}
         tone={isDeleteConfirming ? 'destructive' : 'default'}
-        title={isDeleteConfirming ? 'Delete topic' : 'Topic details'}
+        icon={isDeleteConfirming ? Trash2 : isEditing ? Pencil : MessageSquareText}
+        title={isDeleteConfirming ? 'Delete topic' : isEditing ? 'Edit topic' : 'Topic details'}
         description={
           isDeleteConfirming
             ? 'This removes the topic and its votes for everyone. You can\'t undo this.'
-            : canEdit
-              ? 'Edit the topic while it is still waiting to be discussed.'
-              : 'Topics can only be edited before the discussion starts.'
+            : isEditing
+              ? 'Change the topic while it is still waiting to be discussed.'
+              : `Proposed by ${topic.author} · ${STATUS_LABELS[topic.status] ?? topic.status}`
         }
       >
         <div className="space-y-4">
-          {!isDeleteConfirming ? (
+          {!isDeleteConfirming && !isEditing ? (
+            <>
+              <h3 className="text-foreground text-lg leading-snug font-semibold break-words">{topic.title}</h3>
+
+              {topic.description ? (
+                <RichTextContent
+                  value={topic.description}
+                  className="max-h-[50vh] overflow-y-auto"
+                />
+              ) : (
+                <p className="text-muted-foreground text-sm italic">No description yet.</p>
+              )}
+
+              {cardLinks.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+                    <Link2 className="size-3.5" />
+                    Links
+                  </p>
+                  <TopicLinkChips links={cardLinks} titles={linkTitles} />
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 border-t pt-4">
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {topic.votes} {topic.votes === 1 ? 'vote' : 'votes'}
+                </span>
+                {canEdit ? (
+                  <Button onClick={handleStartEditing}>
+                    <Pencil />
+                    Edit topic
+                  </Button>
+                ) : (
+                  <span className="text-muted-foreground text-xs">Topics can only be edited before the discussion starts.</span>
+                )}
+              </div>
+            </>
+          ) : !isDeleteConfirming ? (
             <>
               <div className="space-y-2">
                 <Label htmlFor="edit-title">Title</Label>
@@ -285,61 +350,48 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
                   value={editedTitle}
                   onChange={(e) => handleTitleChange(e.target.value)}
                   placeholder="Topic title"
-                  disabled={!canEdit}
                 />
               </div>
 
               <div className="space-y-2">
                 <Label id="edit-description-label" htmlFor="edit-description">Description</Label>
-                {canEdit ? (
-                  <RichTextEditor
-                    id="edit-description"
-                    aria-labelledby="edit-description-label"
-                    value={editedDescription}
-                    onChange={handleDescriptionChange}
-                    onExtractLinks={handleExtractLinks}
-                  />
-                ) : topic.description ? (
-                  <RichTextContent
-                    value={topic.description}
-                    className="bg-muted/40 max-h-80 overflow-y-auto rounded-md border px-3 py-2"
-                  />
-                ) : (
-                  <p className="text-muted-foreground text-sm">No description.</p>
-                )}
+                <RichTextEditor
+                  id="edit-description"
+                  aria-labelledby="edit-description-label"
+                  value={editedDescription}
+                  onChange={handleDescriptionChange}
+                  onExtractLinks={handleExtractLinks}
+                />
               </div>
 
-              {(canEdit || cardLinks.length > 0) && (
-                <div className="space-y-2">
-                  <Label htmlFor="edit-links">Links</Label>
-                  {canEdit ? (
-                    <TopicLinksField id="edit-links" links={editedLinks} onChange={setEditedLinks} />
-                  ) : (
-                    <TopicLinkChips links={cardLinks} />
-                  )}
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label htmlFor="edit-links">Links</Label>
+                <TopicLinksField
+                  id="edit-links"
+                  links={editedLinks}
+                  onChange={setEditedLinks}
+                  titles={editedLinkTitles}
+                  onTitlesChange={setEditedLinkTitles}
+                  requestedByEmail={user.email}
+                />
+              </div>
 
               <div className="flex justify-end gap-2">
-                {canEdit && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      onClick={handleDeleteClick}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive mr-auto"
-                    >
-                      <Trash2 />
-                      Delete
-                    </Button>
-                    <Button
-                      onClick={handleSave}
-                      disabled={!hasChanges || isSaving}
-                    >
-                      {isSaving && <Loader2 className="animate-spin" />}
-                      {isSaving ? 'Saving…' : 'Save changes'}
-                    </Button>
-                  </>
-                )}
+                <Button
+                  variant="ghost"
+                  onClick={handleDeleteClick}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive mr-auto"
+                >
+                  <Trash2 />
+                  Delete
+                </Button>
+                <Button variant="outline" onClick={handleCancelEditing} disabled={isSaving}>
+                  Cancel
+                </Button>
+                <Button onClick={handleSave} disabled={!hasChanges || isSaving}>
+                  {isSaving && <Loader2 className="animate-spin" />}
+                  {isSaving ? 'Saving…' : 'Save changes'}
+                </Button>
               </div>
             </>
           ) : (

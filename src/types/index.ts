@@ -1,3 +1,5 @@
+import type { LinkTitle } from '@/lib/topicLinks';
+
 // API response types from MongoDB
 export interface Board {
   _id: string;
@@ -34,6 +36,7 @@ export interface Topic {
   title: string;
   description?: string;
   links?: string[];
+  linkTitles?: LinkTitle[];
   author: string;
   votes: number;
   votedBy: string[]; // Array of user emails who voted
@@ -84,6 +87,7 @@ export interface CreateTopicRequest {
   title: string;
   description?: string;
   links?: string[];
+  linkTitles?: LinkTitle[];
   author: string;
   boardId: string;
 }
@@ -123,6 +127,7 @@ export interface UpdateTopicRequest {
   title?: string;
   description?: string;
   links?: string[];
+  linkTitles?: LinkTitle[];
   discussionStartTime?: string | Date;
   discussionDurationMinutes?: number;
   discussionExtraSeconds?: number | null;
@@ -245,6 +250,7 @@ export interface WikiPage {
   title: string;
   description: string;
   links: string[];
+  linkTitles: LinkTitle[];
   author: string;
   votes: number;
   createdAt: string;

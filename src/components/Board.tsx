@@ -1,7 +1,7 @@
 'use client';
 
 import { ADD_TOPIC_EVENT, consumeAddTopicRequest } from '@/lib/boardUsage';
-import { getTopicLinks, mergeTopicLinks } from '@/lib/topicLinks';
+import { getTopicLinks, mergeTopicLinks, fromLinkTitleMap, type LinkTitleMap } from '@/lib/topicLinks';
 import { TopicLinksField } from './TopicLinks';
 import { RichTextEditor } from './RichTextEditor';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -140,6 +140,7 @@ export default function Board({
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicDescription, setNewTopicDescription] = useState('');
   const [newTopicLinks, setNewTopicLinks] = useState<string[]>([]);
+  const [newTopicLinkTitles, setNewTopicLinkTitles] = useState<LinkTitleMap>({});
   const handleExtractNewTopicLinks = (links: string[]) => {
     const { links: merged, accepted } = mergeTopicLinks(newTopicLinks, links);
     setNewTopicLinks(merged);
@@ -461,6 +462,7 @@ export default function Board({
         title: newTopicTitle.trim(),
         description: newTopicDescription.trim(),
         links: newTopicLinks,
+        linkTitles: fromLinkTitleMap(newTopicLinks, newTopicLinkTitles),
         author: user.name,
         boardId: boardId || '',
       });
@@ -469,6 +471,7 @@ export default function Board({
       setNewTopicTitle('');
       setNewTopicDescription('');
       setNewTopicLinks([]);
+      setNewTopicLinkTitles({});
       setShowAddTopicModal(false);
     } catch (error) {
       console.error('Failed to create topic:', error);
@@ -1012,7 +1015,7 @@ export default function Board({
             remainingSeconds={timerSettings.remainingSeconds}
             totalSeconds={activeExtraSeconds ?? timerSettings.durationMinutes * 60}
             isExtraTime={activeExtraSeconds !== null}
-            topic={currentTopic ? { title: currentTopic.title, description: currentTopic.description, author: currentTopic.author, links: getTopicLinks(currentTopic) } : undefined}
+            topic={currentTopic ? { title: currentTopic.title, description: currentTopic.description, author: currentTopic.author, links: getTopicLinks(currentTopic), linkTitles: currentTopic.linkTitles } : undefined}
             onTimeUp={handleTimerComplete}
             onFinishEarly={handleFinishEarly}
           />
@@ -1110,7 +1113,14 @@ export default function Board({
 
             <div className="space-y-2">
               <Label htmlFor="topic-links">Links</Label>
-              <TopicLinksField id="topic-links" links={newTopicLinks} onChange={setNewTopicLinks} />
+              <TopicLinksField
+                id="topic-links"
+                links={newTopicLinks}
+                onChange={setNewTopicLinks}
+                titles={newTopicLinkTitles}
+                onTitlesChange={setNewTopicLinkTitles}
+                requestedByEmail={user.email}
+              />
             </div>
           </div>
           <DialogFooter>
