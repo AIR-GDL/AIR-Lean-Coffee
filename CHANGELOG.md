@@ -2,6 +2,14 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.0.1] - 17 Dec 2026
+
+### Fixed
+- Sign-up no longer fails with a server error when the first database connection of the auth service drops; the connection now reconnects on its own.
+
+### Technical
+- Auth index names in the migration script match the names Better Auth generates. Environments that already have the older indexes keep them.
+
 ## [5.0.0] - 17 Dec 2026
 
 ### Breaking Changes
