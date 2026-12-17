@@ -112,12 +112,14 @@ interface IndexPlan {
 }
 
 // Indexes Better Auth relies on. Each is created only when no index with the same key exists.
+// Names match the ones Better Auth generates. Detection is by key, so environments that already have an
+// index with a different name (created before these names were aligned) are left as they are.
 const INDEX_PLAN: IndexPlan[] = [
-  { collection: AUTH_USERS_COLLECTION, key: { email: 1 }, unique: true, name: 'user_email_unique' },
-  { collection: 'session', key: { token: 1 }, unique: true, name: 'session_token_unique' },
-  { collection: 'session', key: { userId: 1 }, unique: false, name: 'session_user_id' },
-  { collection: 'account', key: { userId: 1 }, unique: false, name: 'account_user_id' },
-  { collection: 'verification', key: { identifier: 1 }, unique: false, name: 'verification_identifier' },
+  { collection: AUTH_USERS_COLLECTION, key: { email: 1 }, unique: true, name: 'user_email_uidx' },
+  { collection: 'session', key: { token: 1 }, unique: true, name: 'session_token_uidx' },
+  { collection: 'session', key: { userId: 1 }, unique: false, name: 'session_userId_idx' },
+  { collection: 'account', key: { userId: 1 }, unique: false, name: 'account_userId_idx' },
+  { collection: 'verification', key: { identifier: 1 }, unique: false, name: 'verification_identifier_idx' },
 ];
 
 // ── Helpers ────────────────────────────────────────────────
