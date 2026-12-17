@@ -2,19 +2,21 @@
 
 import { useState } from 'react';
 import useSWR from 'swr';
-import { ChevronsUpDown, Crown, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
+import { ChevronsUpDown, Crown, Eye, EyeOff, KeyRound, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
 import { DialogHeading } from '@/components/DialogHeading';
 import { Board, BoardAdminSummary, User } from '@/types';
 import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin, updateBoardSettings } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { EmailDomainsField } from '@/components/EmailDomainsField';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogFooter } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
   Command,
   CommandEmpty,
@@ -85,6 +87,140 @@ function JoinRestrictionSection({ board, onUpdated }: { board: Board; onUpdated:
           </Button>
         </div>
       )}
+    </section>
+  );
+}
+
+const MIN_BOARD_PASSWORD_LENGTH = 3;
+const MAX_BOARD_PASSWORD_LENGTH = 100;
+
+function BoardPasswordSection({ board, onUpdated }: { board: Board; onUpdated: () => void }) {
+  // Local copy: the dialog's board prop is a snapshot that the board list does not refresh.
+  const [hasPassword, setHasPassword] = useState(board.hasPassword);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false);
+
+  const handlePasswordChange = (value: string) => {
+    setPassword(value);
+    setError('');
+  };
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedPassword = password.trim();
+    if (trimmedPassword.length < MIN_BOARD_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_BOARD_PASSWORD_LENGTH} characters`);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await updateBoardSettings(board.slug, { password: trimmedPassword });
+      toast.success('Board password updated');
+      setHasPassword(true);
+      setPassword('');
+      onUpdated();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update the board password');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    setIsRemoving(true);
+    try {
+      await updateBoardSettings(board.slug, { password: null });
+      toast.success('Board password removed');
+      setHasPassword(false);
+      setPassword('');
+      setIsRemoveConfirmOpen(false);
+      onUpdated();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to remove the board password');
+    } finally {
+      setIsRemoving(false);
+    }
+  };
+
+  const actionLabel = hasPassword ? 'Change password' : 'Set password';
+
+  return (
+    <section aria-label="Board password" className="flex flex-col gap-2">
+      <form onSubmit={handleSave} noValidate className="flex flex-col gap-2">
+        <Field data-invalid={Boolean(error) || undefined}>
+          <FieldLabel htmlFor="board-password">Board password</FieldLabel>
+          <FieldDescription>
+            {hasPassword ? 'This board asks for a password to join.' : 'Anyone with the link can join.'}
+          </FieldDescription>
+          <div className="flex items-start gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Input
+                id="board-password"
+                type={isPasswordVisible ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => handlePasswordChange(event.target.value)}
+                aria-invalid={Boolean(error)}
+                maxLength={MAX_BOARD_PASSWORD_LENGTH}
+                placeholder={hasPassword ? 'New password' : 'Enter a password'}
+                disabled={isSaving || isRemoving}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setIsPasswordVisible((visible) => !visible)}
+                aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+                className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex items-center px-3 transition-colors"
+              >
+                {isPasswordVisible ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+              </button>
+            </div>
+            <Button type="submit" variant="outline" disabled={isSaving || isRemoving}>
+              {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {isSaving ? 'Saving...' : actionLabel}
+            </Button>
+          </div>
+          {error && <FieldError>{error}</FieldError>}
+          <FieldDescription>Members who already joined are not asked again.</FieldDescription>
+        </Field>
+      </form>
+
+      {hasPassword && (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            className="text-destructive hover:text-destructive"
+            onClick={() => setIsRemoveConfirmOpen(true)}
+            disabled={isSaving || isRemoving}
+          >
+            Remove password
+          </Button>
+        </div>
+      )}
+
+      <AlertDialog open={isRemoveConfirmOpen} onOpenChange={setIsRemoveConfirmOpen}>
+        <AlertDialogContent className="gap-5 sm:max-w-md">
+          <DialogHeading
+            isAlert
+            icon={KeyRound}
+            tone="destructive"
+            title="Remove board password?"
+            description="Anyone with the link will be able to join this board without a password. Members who already joined keep access."
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isRemoving}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={handleRemove} disabled={isRemoving}>
+              {isRemoving && <Loader2 className="animate-spin" />}
+              {isRemoving ? 'Removing...' : 'Remove password'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
@@ -332,6 +468,8 @@ export default function ManageBoardAdminsDialog({
           </Field>
 
           <JoinRestrictionSection key={board.slug} board={board} onUpdated={onUpdated} />
+
+          <BoardPasswordSection key={board.slug} board={board} onUpdated={onUpdated} />
         </div>
       </DialogContent>
     </Dialog>

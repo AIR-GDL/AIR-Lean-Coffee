@@ -589,7 +589,10 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
         <ManageBoardAdminsDialog
           open={!!managingBoard}
           onOpenChange={(open) => {
-            if (!open) setManagingBoard(null);
+            if (!open) {
+              setManagingBoard(null);
+              loadBoards();
+            }
           }}
           board={managingBoard}
           currentUser={user}

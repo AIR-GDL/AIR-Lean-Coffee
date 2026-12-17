@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/mongodb';
 import { isBoardAdmin, isBoardMember, normalizeEmailDomains } from '@/lib/boardAccess';
 import { getSessionUser, requireSessionUser } from '@/lib/server/session';
@@ -56,9 +57,15 @@ export async function GET(
   }
 }
 
+// Same salt rounds as board creation in src/app/api/boards/route.ts.
+const BOARD_PASSWORD_SALT_ROUNDS = 10;
+const MIN_BOARD_PASSWORD_LENGTH = 3;
+const MAX_BOARD_PASSWORD_LENGTH = 100;
+
 /**
- * Updates the board name and its "who can join" email domains. Only board admins can call this.
- * Any other body field is ignored.
+ * Updates the board name, its "who can join" email domains and its password. Only board admins can call this.
+ * `password` is a string to set or change it, `null` to remove it, and absent to leave it unchanged.
+ * Any other body field is ignored. The password hash is never returned.
  */
 export async function PATCH(
   request: NextRequest,
@@ -89,7 +96,9 @@ export async function PATCH(
     }
     const payload = body as Record<string, unknown>;
 
-    const update: { name?: string; allowedEmailDomains?: string[] } = {};
+    const update: { name?: string; allowedEmailDomains?: string[]; password?: string } = {};
+    const hasPasswordChange = payload.password !== undefined;
+    const shouldRemovePassword = payload.password === null;
 
     if (payload.name !== undefined) {
       if (typeof payload.name !== 'string' || payload.name.trim().length === 0 || payload.name.trim().length > 80) {
@@ -106,7 +115,23 @@ export async function PATCH(
       update.allowedEmailDomains = normalized.domains;
     }
 
-    const updated = await Board.findByIdAndUpdate(board._id, { $set: update }, { new: true, runValidators: true }).lean();
+    if (hasPasswordChange && !shouldRemovePassword) {
+      const password = typeof payload.password === 'string' ? payload.password.trim() : '';
+      if (password.length < MIN_BOARD_PASSWORD_LENGTH || password.length > MAX_BOARD_PASSWORD_LENGTH) {
+        return NextResponse.json(
+          { error: `Password must be ${MIN_BOARD_PASSWORD_LENGTH} to ${MAX_BOARD_PASSWORD_LENGTH} characters` },
+          { status: 400 }
+        );
+      }
+      update.password = await bcrypt.hash(password, BOARD_PASSWORD_SALT_ROUNDS);
+    }
+
+    const mongoUpdate: { $set: typeof update; $unset?: { password: string } } = { $set: update };
+    if (shouldRemovePassword) {
+      mongoUpdate.$unset = { password: '' };
+    }
+
+    const updated = await Board.findByIdAndUpdate(board._id, mongoUpdate, { new: true, runValidators: true }).lean();
     if (!updated) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }

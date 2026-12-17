@@ -79,10 +79,11 @@ export async function joinBoard(slug: string, data: JoinBoardRequest): Promise<B
   return response.json();
 }
 
-// Updates the board name and/or its "who can join" email domains. Only board admins can call this.
+// Updates the board name, its "who can join" email domains and/or its password. Only board admins can call this.
+// A password of null removes it.
 export async function updateBoardSettings(
   slug: string,
-  changes: { name?: string; allowedEmailDomains?: string[] },
+  changes: { name?: string; allowedEmailDomains?: string[]; password?: string | null },
 ): Promise<Board> {
   const response = await fetch(`/api/boards/${slug}`, {
     method: 'PATCH',
