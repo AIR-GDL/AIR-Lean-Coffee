@@ -74,8 +74,11 @@ export default function BoardPage() {
   const presenceBoardId = user && board?.members?.includes(user._id) ? board._id : undefined;
   const { onlineUsers } = usePresenceChannel(presenceBoardId);
 
-  // Load board data
+  // Load board data. Reload when the signed-in user changes: without a session the server
+  // returns only the public fields (no members), so a board loaded before sign-in is incomplete.
+  const currentUserId = user?._id;
   useEffect(() => {
+    if (isUserLoading) return;
     const loadBoard = async () => {
       try {
         const boardData = await fetchBoardBySlug(boardSlug);
@@ -88,7 +91,7 @@ export default function BoardPage() {
       }
     };
     loadBoard();
-  }, [boardSlug]);
+  }, [boardSlug, currentUserId, isUserLoading]);
 
   // Derive membership status
   const isMember = !!(user && board && board.members?.includes(user._id));
@@ -103,7 +106,10 @@ export default function BoardPage() {
   // Auto-join board after login if user is not a member
   useEffect(() => {
     if (!user || !board) return;
-    if (board.members?.includes(user._id)) return;
+    if (board.members?.includes(user._id)) {
+      setShowJoinDialog(false);
+      return;
+    }
     if (isDomainBlocked) return;
 
     if (board.hasPassword) {
