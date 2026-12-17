@@ -8,6 +8,7 @@ import Topic from '@/models/Topic';
 import User from '@/models/User';
 import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 import { isBoardMember } from '@/lib/boardAccess';
+import { MAX_DISCUSSION_TIME_INCREASE_SECONDS } from '@/lib/discussionTime';
 
 // Fields a member may change through the general update. Everything else is ignored.
 const EDITABLE_TOPIC_FIELDS = ['title', 'description', 'links', 'linkTitles', 'archived'] as const;
@@ -138,6 +139,17 @@ export async function PUT(
         return NextResponse.json(
           { error: 'Topic not found' },
           { status: 404 }
+        );
+      }
+
+      // One update may only bank one round of discussion time, never hours at once.
+      if (
+        body.totalTimeDiscussed !== undefined &&
+        body.totalTimeDiscussed - (topic.totalTimeDiscussed ?? 0) > MAX_DISCUSSION_TIME_INCREASE_SECONDS
+      ) {
+        return NextResponse.json(
+          { error: `totalTimeDiscussed can grow by at most ${MAX_DISCUSSION_TIME_INCREASE_SECONDS} seconds per update` },
+          { status: 400 }
         );
       }
 
