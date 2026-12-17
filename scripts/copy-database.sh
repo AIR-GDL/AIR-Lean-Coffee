@@ -12,8 +12,10 @@
 # --allow-production plus a typed confirmation of the target name at an
 # interactive prompt. --dry-run never prompts and never writes.
 #
-# develop and staging targets must be empty unless --replace is passed. With
-# --replace, a non-empty target is backed up first and then restored with --drop.
+# develop and staging targets must hold no documents unless --replace is passed.
+# A replace backs up the target first (when it holds documents), then drops every
+# target collection one by one, then restores the source. Collections the source
+# does not have never survive a copy: the run fails if any are left afterwards.
 #
 # Check order (design D4): arguments, target, source, tools, MONGODB_URI, then
 # any network call. Bash 3.2 compatible (macOS system bash).
@@ -32,6 +34,7 @@ ALLOW_PRODUCTION=0
 REPLACE=0
 BACKUP_DIR=""
 TARGET_POPULATED=0
+TARGET_HAS_COLLECTIONS=0
 WORK_DIR=""
 DUMP_DIR=""
 LOG_FILE=""
@@ -62,6 +65,7 @@ Copies one MongoDB database into an environment database on the cluster named
 by MONGODB_URI. A non-empty develop or staging target is refused unless --replace
 is passed; with --replace it is backed up first and then replaced. The production
 target (lean-coffee) may already hold data: it is backed up first and then replaced.
+A replace clears every target collection after the backup and before the restore.
 
 Sources:  lean-coffee, air-lean-coffee (read only)
 Targets:  lean-coffee-develop, lean-coffee-staging
@@ -83,11 +87,13 @@ Options:
   --allow-production Required to use lean-coffee as the target. Production runs then ask you to
                      type "lean-coffee" at an interactive prompt. Before the restore, the current
                      lean-coffee is dumped to ./backups/lean-coffee-<UTC timestamp>/ and that path
-                     is printed. The copy aborts if the backup fails.
+                     is printed. The copy aborts if the backup fails. Then every lean-coffee
+                     collection is dropped before the restore.
   --replace          develop and staging only. When the target holds documents, dump it to
-                     ./backups/<target>-<UTC timestamp>/ (the copy aborts if the dump fails), then
-                     restore with --drop. Without it a non-empty target is refused. Production
-                     always backs up and replaces, so this flag is not needed for it.
+                     ./backups/<target>-<UTC timestamp>/ (the copy aborts if the dump fails). Then
+                     drop every target collection and restore. Without it a target that holds
+                     documents is refused. Production always backs up and replaces, so this flag
+                     is not needed for it.
   -h, --help         Print this usage text.
 
 Environment:
@@ -230,6 +236,9 @@ count_script() {
     const db = client.db(process.env.COPY_DB_NAME);
     const collections = await db.listCollections({ type: "collection" }, { nameOnly: true }).toArray();
     for (const info of collections) {
+      if (info.name.startsWith("system.")) {
+        continue;
+      }
       const count = await db.collection(info.name).countDocuments();
       console.log(`${info.name}\t${count}`);
     }
@@ -240,6 +249,38 @@ count_script() {
   console.error("count failed: connection or query error. Details withheld.");
   process.exit(1);
 });
+JS
+}
+
+# Drops every non-system collection in COPY_DB_NAME, one at a time. The copy users
+# have readWrite, which allows dropCollection but not dropDatabase. Prints
+# "dropped<TAB>name" per collection. Error output names the collection only.
+drop_script() {
+  cat <<'JS'
+(async () => {
+  const { MongoClient } = (await import("mongoose")).default.mongo;
+  const client = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 15000 });
+  let current = "";
+  try {
+    await client.connect();
+    const db = client.db(process.env.COPY_DB_NAME);
+    const collections = await db.listCollections({ type: "collection" }, { nameOnly: true }).toArray();
+    for (const info of collections) {
+      if (info.name.startsWith("system.")) {
+        continue;
+      }
+      current = info.name;
+      await db.collection(info.name).drop();
+      console.log(`dropped\t${info.name}`);
+    }
+  } catch (err) {
+    const where = current ? `collection "${current}"` : "connection or listing";
+    console.error(`drop failed at ${where}: ${err && err.codeName ? err.codeName : "error"}. Details withheld.`);
+    process.exitCode = 1;
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+})();
 JS
 }
 
@@ -291,9 +332,10 @@ format_counts() {
 }
 
 # Compares each source collection with the same-named target collection.
-# Writes one line per finding to COMPARE_REPORT: "mismatch: ..." lines fail the
-# check, "extra: ..." lines only list target collections that the source does not
-# have. Returns 1 when a source collection is missing from the target or differs.
+# Writes one line per finding to COMPARE_REPORT. Both "mismatch: ..." (a source
+# collection is missing from the target or its count differs) and "extra: ..."
+# (the target holds a collection the source does not have) fail the check.
+# Returns 1 when any finding exists.
 compare_counts() {
   local status=0
   COMPARE_REPORT="$(printf '%s\n' "$SOURCE_COUNTS" | TGT_COUNTS="$TARGET_COUNTS" awk -F'\t' '
@@ -317,7 +359,8 @@ compare_counts() {
     END {
       for (name in tgt) {
         if (!(name in seen)) {
-          print "extra: " name " exists only in the target (not compared)"
+          print "extra: " name " exists only in the target"
+          bad++
         }
       }
       exit (bad > 0 ? 1 : 0)
@@ -330,6 +373,10 @@ check_target_empty() {
   local with_collections
   populated="$(printf '%s\n' "$TARGET_COUNTS" | awk -F'\t' 'NF == 2 && $2 + 0 > 0 { n++ } END { print n + 0 }')"
   with_collections="$(printf '%s\n' "$TARGET_COUNTS" | awk -F'\t' 'NF == 2 { n++ } END { print n + 0 }')"
+  if [[ "$with_collections" -gt 0 ]]; then
+    # Every collection is dropped before the restore, whether or not it holds documents.
+    TARGET_HAS_COLLECTIONS=1
+  fi
 
   if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
     # Production may already hold data. It is backed up and replaced, never merged.
@@ -339,6 +386,7 @@ check_target_empty() {
     return 0
   fi
 
+  # Empty collections (no documents) are dropped without a backup and need no --replace.
   if [[ "$populated" -eq 0 ]]; then
     return 0
   fi
@@ -354,14 +402,16 @@ print_plan() {
   echo "  Source: $SOURCE_DB (read only)"
   if [[ "$TARGET_DB" == "$PRODUCTION_DB" ]]; then
     echo "  Target: $TARGET_DB (PRODUCTION; existing data is backed up, then replaced)"
-    echo "Current production collections and document counts (will be backed up):"
-    format_counts "$TARGET_COUNTS"
   elif [[ "$TARGET_POPULATED" -eq 1 ]]; then
     echo "  Target: $TARGET_DB (--replace: existing data is backed up, then replaced)"
-    echo "Current target collections and document counts (will be backed up):"
-    format_counts "$TARGET_COUNTS"
+  elif [[ "$TARGET_HAS_COLLECTIONS" -eq 1 ]]; then
+    echo "  Target: $TARGET_DB (only empty collections; they are dropped, no backup needed)"
   else
     echo "  Target: $TARGET_DB (empty, verified)"
+  fi
+  if [[ "$TARGET_HAS_COLLECTIONS" -eq 1 ]]; then
+    echo "Target collections that will be dropped before the restore (name and document count):"
+    format_counts "$TARGET_COUNTS"
   fi
   echo "Source collections and document counts:"
   format_counts "$SOURCE_COUNTS"
@@ -404,6 +454,31 @@ backup_target() {
   echo "Backup complete: $BACKUP_DIR"
 }
 
+# Drops every collection in the target after the backup and before the restore, so
+# no collection the source does not have can survive the copy. Aborts when a drop
+# fails, and prints the backup path again in that case.
+drop_target_collections() {
+  local dropped=""
+  local dropped_count=0
+  local status=0
+  if [[ "$TARGET_HAS_COLLECTIONS" -ne 1 ]]; then
+    return 0
+  fi
+
+  echo "Dropping every collection in $TARGET_DB before the restore..."
+  dropped="$(cd "$REPO_ROOT" && COPY_DB_NAME="$TARGET_DB" MONGODB_URI="$MONGODB_URI" bun -e "$(drop_script)" 2>"$LOG_FILE")" || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    echo "error: dropping collections in $TARGET_DB failed (exit $status). Nothing was restored." >&2
+    tail -n 20 "$LOG_FILE" | redact_stream >&2
+    if [[ -n "$BACKUP_DIR" ]]; then
+      echo "The previous $TARGET_DB is backed up at $BACKUP_DIR" >&2
+    fi
+    exit 1
+  fi
+  dropped_count="$(printf '%s\n' "$dropped" | awk -F'\t' '$1 == "dropped" { n++ } END { print n + 0 }')"
+  echo "Dropped $dropped_count collection(s) from $TARGET_DB."
+}
+
 # Writes the connection string into a YAML file that holds only the uri key.
 # Single-quoted YAML scalars take backslashes literally, so only quotes are escaped.
 write_config() {
@@ -414,31 +489,28 @@ write_config() {
   chmod 600 "$CONFIG_FILE"
 }
 
-run_copy() {
+# Dumps the source before the target is touched, so a failed source dump leaves the
+# target exactly as it was (after the backup, if one was made).
+dump_source() {
   DUMP_DIR="$(mktemp -d)"
   echo "Dumping $SOURCE_DB (read only)..."
   run_logged "mongodump" mongodump --config="$CONFIG_FILE" --db="$SOURCE_DB" --out="$DUMP_DIR" || exit 1
+}
 
+restore_source() {
   echo "Restoring into $TARGET_DB..."
   # Restore from the dump root with --nsInclude so the namespace rename applies.
   # Pointing --dir at the database subfolder made the rename match nothing.
-  # --drop replaces the target's collections. It runs for production always and for
-  # develop or staging only after a backup (TARGET_POPULATED). Target collections the
-  # source does not have are left in place.
-  if [[ "$TARGET_DB" == "$PRODUCTION_DB" || "$TARGET_POPULATED" -eq 1 ]]; then
-    run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" --drop \
-      --nsInclude="${SOURCE_DB}.*" \
-      --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
-  else
-    run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" \
-      --nsInclude="${SOURCE_DB}.*" \
-      --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
-  fi
+  # drop_target_collections already removed every target collection, so --drop is
+  # a no-op here; it is kept so the restore never merges into an existing collection.
+  run_logged "mongorestore" mongorestore --config="$CONFIG_FILE" --drop \
+    --nsInclude="${SOURCE_DB}.*" \
+    --nsFrom="${SOURCE_DB}.*" --nsTo="${TARGET_DB}.*" --dir="$DUMP_DIR" || exit 1
   RESTORE_LOG_TAIL="$(tail -n 8 "$LOG_FILE" | redact_stream)"
 
   TARGET_COUNTS="$(count_collections "$TARGET_DB")"
   if ! compare_counts; then
-    echo "error: per-collection counts differ between $SOURCE_DB and $TARGET_DB." >&2
+    echo "error: $TARGET_DB does not match $SOURCE_DB after the restore. A source collection is missing or has a different count, or the target holds a collection the source does not have." >&2
     printf '%s\n' "$COMPARE_REPORT" >&2
     echo "Last mongorestore output (redacted):" >&2
     printf '%s\n' "$RESTORE_LOG_TAIL" >&2
@@ -446,16 +518,15 @@ run_copy() {
     format_counts "$SOURCE_COUNTS" >&2
     echo "Target counts:" >&2
     format_counts "$TARGET_COUNTS" >&2
+    if [[ -n "$BACKUP_DIR" ]]; then
+      echo "The previous $TARGET_DB is backed up at $BACKUP_DIR" >&2
+    fi
     exit 1
   fi
 
   rm -rf "$DUMP_DIR"
   DUMP_DIR=""
-  echo "Copy complete: $SOURCE_DB -> $TARGET_DB. Per-collection counts match for every source collection."
-  if printf '%s\n' "$COMPARE_REPORT" | grep -q '^extra: '; then
-    echo "Target collections not in the source (not compared, left in place):"
-    printf '%s\n' "$COMPARE_REPORT" | sed -n 's/^extra: \(.*\) exists only.*$/  \1/p'
-  fi
+  echo "Copy complete: $SOURCE_DB -> $TARGET_DB. Every source collection matches by count, and the target has no other collections."
   format_counts "$TARGET_COUNTS"
 }
 
@@ -477,11 +548,13 @@ main() {
   print_plan
   if [[ "$DRY_RUN" -eq 1 ]]; then
     if [[ "$TARGET_POPULATED" -eq 1 ]]; then
-      echo "Dry run: a real run would back up $TARGET_DB to ./backups/${TARGET_DB}-<UTC timestamp>/ and then replace it (restore with --drop)."
+      echo "Dry run: a real run would back up $TARGET_DB to ./backups/${TARGET_DB}-<UTC timestamp>/, drop the collections listed above, then restore from $SOURCE_DB."
+    elif [[ "$TARGET_HAS_COLLECTIONS" -eq 1 ]]; then
+      echo "Dry run: a real run would drop the empty collections listed above, then restore from $SOURCE_DB. No backup, because they hold no documents."
     else
-      echo "Dry run: no backup would be made, because $TARGET_DB has no documents."
+      echo "Dry run: no backup and no drop would happen, because $TARGET_DB has no collections."
     fi
-    echo "Dry run: nothing was dumped or written."
+    echo "Dry run: nothing was dumped, dropped or written."
     exit 0
   fi
 
@@ -490,7 +563,9 @@ main() {
   if [[ "$TARGET_POPULATED" -eq 1 ]]; then
     backup_target
   fi
-  run_copy
+  dump_source
+  drop_target_collections
+  restore_source
   if [[ -n "$BACKUP_DIR" ]]; then
     echo "Backup of the previous $TARGET_DB is kept at $BACKUP_DIR"
   fi

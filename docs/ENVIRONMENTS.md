@@ -129,10 +129,11 @@ bash scripts/copy-database.sh <source-db> <target-db> [--dry-run] [--allow-produ
 | Targets | `lean-coffee-develop`, `lean-coffee-staging`. `lean-coffee` (production) only from `air-lean-coffee`, and only with `--allow-production`. `air-lean-coffee` is never a target. |
 | Connection string | Read from `MONGODB_URI` in the environment. The script does not read `.env.local` and never accepts a connection string as an argument. |
 | `--dry-run` | Prints the plan and source counts. Writes nothing and never prompts. For a production target it also reports the backup a real run would take. |
-| `--replace` | develop and staging only. When the target holds documents, it is dumped to `./backups/<target>-<UTC timestamp>/` (the copy aborts if the dump fails), then restored with `--drop`. `--dry-run` says whether this would happen. |
-| Non-empty develop or staging target | Refused with exit code 1 unless `--replace` is passed. Nothing is restored. The refusal names `--replace`. |
-| Count check | Every source collection must exist in the target with the same document count. Target collections the source does not have are listed and left in place; they do not fail the check. |
-| Non-empty production target | Backed up first, then replaced (`mongorestore --drop`). See the cutover section. |
+| `--replace` | develop and staging only. When the target holds documents, it is dumped to `./backups/<target>-<UTC timestamp>/` (the copy aborts if the dump fails). Then the source is dumped and every target collection is dropped one at a time, and the source is restored. `--dry-run` lists the collections that would be dropped and says whether a backup would happen. |
+| Replace clears every target collection | A replace (and every production copy) drops all target collections after the backup and before the restore, including collections the source does not have, such as a stale `boards` from an earlier migration. Drops run one collection at a time, because the copy user has `readWrite`, which allows dropping a collection but not the database. A failed drop aborts the run and prints the backup path. |
+| Non-empty develop or staging target | Refused with exit code 1 unless `--replace` is passed. Nothing is restored. The refusal names `--replace`. A develop or staging target whose collections hold no documents is accepted without `--replace`: its empty collections are dropped, with no backup. |
+| Count check | Every source collection must exist in the target with the same document count, and the target must hold no collection the source lacks. Either failure exits with code 1 and prints the difference. The backup path is printed again on failure. |
+| Non-empty production target | Backed up first, then every collection is dropped and the source restored. See the cutover section. |
 | Production confirmation | The operator types `lean-coffee` at an interactive prompt. A piped or non-interactive run is refused. |
 | Backup | `./backups/lean-coffee-<UTC timestamp>/`, created by `mongodump` before the restore. The path is printed. The copy aborts if the backup fails. The folder is git-ignored and holds real data: delete it by hand when it is no longer needed. |
 | Exit codes | 0 success, 1 refused or failed, 2 usage error |
@@ -330,7 +331,8 @@ Copy script refusals print `refused:` on stderr and exit with code 1. Usage erro
 | `refused: mongodump does not accept --config...` or `refused: mongorestore does not accept --config...` | The installed tools are too old. Upgrade `mongodb-database-tools`. |
 | `refused: target '...' already contains documents...` | The develop or staging target is not empty. Nothing was changed. Re-run with `--replace` to back it up and replace it. |
 | `error: ... failed with exit code ...` | A dump or restore failed. The redacted tool output follows, and the dump directory is kept. |
-| `error: per-collection counts differ...` | The restored counts do not match the source. The dump directory is kept. Do not use the target until the cause is found. |
+| `error: per-collection counts differ...` or `error: ... does not match ... after the restore` | The restored counts do not match the source, or the target holds a collection the source does not have. The dump directory is kept. Do not use the target until the cause is found. |
+| `error: dropping collections in ... failed` | A collection could not be dropped. Nothing was restored. The backup path is printed. The target may be partly dropped: restore it from the backup or run the copy again. |
 
 ## Release 5.0.0 cutover
 
@@ -374,7 +376,7 @@ Run these in a terminal at the repository root. Each `export` line takes its val
    bash scripts/copy-database.sh air-lean-coffee lean-coffee-staging --replace
    ```
 
-   Run the dry run first. It reports whether a backup and replace would happen. `--replace` is needed because `lean-coffee-staging` already holds data from an earlier copy. A real run dumps the current staging database to `./backups/lean-coffee-staging-<UTC timestamp>/` (the copy aborts if that fails), then restores `air-lean-coffee` with `--drop`. Without `--replace` the script refuses a non-empty staging target.
+   Run the dry run first. It reports whether a backup and replace would happen. `--replace` is needed because `lean-coffee-staging` already holds data from an earlier copy. A real run dumps the current staging database to `./backups/lean-coffee-staging-<UTC timestamp>/` (the copy aborts if that fails), dumps `air-lean-coffee`, drops every staging collection (including a stale `boards` collection, which would otherwise survive and block the board migration), then restores `air-lean-coffee`. The run fails unless every source collection matches by count and staging holds no other collection. Without `--replace` the script refuses a non-empty staging target.
 
 2. Migrate boards, using the staging runtime user:
 
@@ -416,7 +418,7 @@ Run these in a terminal at the repository root. Each `export` line takes its val
    bash scripts/copy-database.sh air-lean-coffee lean-coffee --allow-production
    ```
 
-   Type `lean-coffee` at the prompt. The script dumps the current `lean-coffee` to `./backups/lean-coffee-<UTC timestamp>/` first and prints that path. Record the path. The restore replaces `lean-coffee`, so the backup is the only copy of the previous production data. The script aborts before the restore if the backup fails.
+   Type `lean-coffee` at the prompt. The script dumps the current `lean-coffee` to `./backups/lean-coffee-<UTC timestamp>/` first and prints that path. Record the path. Before the restore, every `lean-coffee` collection is dropped, so collections the source does not have (for example `boards`, `session`) cannot survive. The restore replaces `lean-coffee`, so the backup is the only copy of the previous production data. The script aborts before the drop if the backup fails, and aborts before the restore if a drop fails.
 4. Migrate boards on `lean-coffee`, with the production runtime user:
 
    ```bash
