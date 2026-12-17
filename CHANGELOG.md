@@ -2,6 +2,12 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.0.3] - 17 Dec 2026
+
+### Fixed
+- Opening an older confirmation link after the email is already confirmed now says the email is already confirmed and asks you to sign in, instead of claiming you are signed in.
+- Expired confirmation links now say they expired and point to sign in for a new email.
+
 ## [5.0.2] - 17 Dec 2026
 
 ### Fixed
