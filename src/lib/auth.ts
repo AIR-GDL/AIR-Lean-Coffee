@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import { nextCookies } from 'better-auth/next-js';
+import { after } from 'next/server';
 import { MongoClient, type Db } from 'mongodb';
 import { validateEnvironmentConfig } from '@/lib/environment';
 import connectDB from '@/lib/mongodb';
@@ -117,12 +118,28 @@ async function loadBrandColor(): Promise<string | undefined> {
   }
 }
 
+// Runs a task after the response is sent. On Vercel the function is frozen once the response
+// is returned, so a bare promise can be cut off mid-send. `after` keeps the function alive
+// until the task settles. Outside a request scope (scripts) `after` throws, and the task
+// still runs because the promise has already started.
+function runInBackground(task: Promise<unknown>): void {
+  const guarded = task.catch((error: unknown) => {
+    console.error('[auth] Background task failed.', error);
+  });
+
+  try {
+    after(() => guarded);
+  } catch {
+    // No request scope: the guarded promise keeps running on its own.
+  }
+}
+
 // Sends the "account already exists" notice without blocking the sign-up response
 function queueAccountExistsNotice(user: { name: string; email: string }): void {
   const baseUrl = getAppBaseUrl();
 
-  void loadBrandColor()
-    .then((brandColor) =>
+  runInBackground(
+    loadBrandColor().then((brandColor) =>
       sendEmail({
         to: user.email,
         ...accountExistsNotice({
@@ -132,10 +149,8 @@ function queueAccountExistsNotice(user: { name: string; email: string }): void {
           brandColor,
         }),
       }),
-    )
-    .catch((error: unknown) => {
-    console.error('[auth] Failed to send account exists notice.', error);
-  });
+    ),
+  );
 }
 
 // Keeps the app User document in step with the Better Auth user. Existing users keep their roles and boards.
@@ -216,9 +231,7 @@ export const auth = betterAuth({
     // Email sends run in the background so response time does not reveal whether an account exists.
     backgroundTasks: {
       handler: (task) => {
-        task.catch((error: unknown) => {
-          console.error('[auth] Background task failed.', error);
-        });
+        runInBackground(task);
       },
     },
   },

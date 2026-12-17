@@ -103,7 +103,7 @@ export async function getOrCreateGlobalSettings(): Promise<GlobalSettings> {
   const doc = await GlobalSettingsModel.findOneAndUpdate(
     { key: GLOBAL_SETTINGS_KEY },
     { $setOnInsert: { key: GLOBAL_SETTINGS_KEY } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   ).lean();
 
   return toGlobalSettings(doc ?? {});

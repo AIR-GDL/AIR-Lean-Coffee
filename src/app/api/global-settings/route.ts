@@ -180,7 +180,7 @@ export async function PUT(request: NextRequest) {
     const updated = await GlobalSettingsModel.findOneAndUpdate(
       { key: GLOBAL_SETTINGS_KEY },
       { $set: { ...validation.value, ...(signupAllowedDomains ? { signupAllowedDomains } : {}) } },
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     ).lean();
 
     return NextResponse.json({
