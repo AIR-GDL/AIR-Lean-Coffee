@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import { nextCookies } from 'better-auth/next-js';
-import { MongoClient } from 'mongodb';
+import { MongoClient, type Db } from 'mongodb';
 import { validateEnvironmentConfig } from '@/lib/environment';
 import connectDB from '@/lib/mongodb';
 import { sendEmail } from '@/lib/server/email';
@@ -35,13 +35,43 @@ const globalForAuth = globalThis as typeof globalThis & {
   leanCoffeeAuthMongoClient?: MongoClient;
 };
 
-function getAuthMongoClient(): MongoClient {
-  if (!globalForAuth.leanCoffeeAuthMongoClient) {
-    globalForAuth.leanCoffeeAuthMongoClient = new MongoClient(MONGODB_URI!);
+// Drops a client that cannot serve requests. Closing is best effort.
+function discardAuthMongoClient(client: MongoClient): void {
+  if (globalForAuth.leanCoffeeAuthMongoClient === client) {
+    globalForAuth.leanCoffeeAuthMongoClient = undefined;
   }
 
-  return globalForAuth.leanCoffeeAuthMongoClient;
+  void client.close().catch(() => undefined);
 }
+
+// The driver never reconnects a client whose first connect failed (its closed topology stays attached),
+// so a failed connect discards the client and the next call builds a fresh one.
+function getAuthMongoClient(): MongoClient {
+  const cachedClient = globalForAuth.leanCoffeeAuthMongoClient;
+
+  if (cachedClient) {
+    return cachedClient;
+  }
+
+  const client = new MongoClient(MONGODB_URI!);
+  globalForAuth.leanCoffeeAuthMongoClient = client;
+
+  client.connect().catch((error: unknown) => {
+    console.error('[auth] Could not connect the Better Auth MongoDB client. It will be rebuilt on the next call.', error);
+    discardAuthMongoClient(client);
+  });
+
+  return client;
+}
+
+// Better Auth only calls db.collection(), once per operation. Resolving the collection through the current
+// client means every operation uses a rebuilt client after a failed connect.
+const authDb = {
+  collection: (name: string) => getAuthMongoClient().db(MONGODB_DB_NAME).collection(name),
+} as unknown as Db;
+
+// Start connecting at load. A failure is logged and discarded, so it never stops the module from loading.
+getAuthMongoClient();
 
 function getAppBaseUrl(): string {
   const baseUrl = process.env.BETTER_AUTH_URL;
@@ -122,7 +152,7 @@ async function linkAppUser(user: { name: string; email: string }): Promise<void>
 }
 
 export const auth = betterAuth({
-  database: mongodbAdapter(getAuthMongoClient().db(MONGODB_DB_NAME)),
+  database: mongodbAdapter(authDb),
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
   emailAndPassword: {
