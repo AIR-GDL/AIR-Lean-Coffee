@@ -1,3 +1,5 @@
+import { EMAIL_LOGO_CID, EMAIL_LOGO_HEIGHT, EMAIL_LOGO_WIDTH } from '@/lib/server/emailLogo';
+
 export interface EmailContent {
   subject: string;
   html: string;
@@ -16,7 +18,32 @@ export interface AccountExistsNoticeInput {
 }
 
 const APP_NAME = 'Lean Coffee';
-const BRAND_COLOR = '#005596';
+const TAGLINE = 'Better conversations, one cup at a time.';
+const RECEIVING_NOTE = "You're receiving this because this address was used on Lean Coffee.";
+
+// Palette taken from the app tokens in src/app/globals.css and the auth panel.
+const COLORS = {
+  latte: '#faf6f0',
+  latteDeep: '#efe4d4',
+  espresso: '#35281c',
+  caramel: '#9a5b1e',
+  body: '#4f4033',
+  muted: '#85766a',
+  brandBlue: '#005596',
+  white: '#ffffff',
+} as const;
+
+// Email clients ignore web fonts unless they are loaded, so the stack falls back to system fonts.
+const FONT_STACK = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+// One type scale for every email, so sizes never drift between blocks.
+const TYPE = {
+  title: 'font-size:24px;line-height:32px;font-weight:700;',
+  body: 'font-size:16px;line-height:26px;font-weight:400;',
+  button: 'font-size:15px;line-height:20px;font-weight:600;',
+  small: 'font-size:14px;line-height:22px;font-weight:400;',
+  footer: 'font-size:12px;line-height:18px;font-weight:400;',
+} as const;
 
 function escapeHtml(value: string): string {
   return value
@@ -27,24 +54,98 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderButton(label: string, url: string): string {
-  return `<a href="${escapeHtml(url)}" style="display:inline-block;background-color:${BRAND_COLOR};color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;">${escapeHtml(label)}</a>`;
+function textStyle(type: keyof typeof TYPE, color: string, margin = '0'): string {
+  return `margin:${margin};font-family:${FONT_STACK};${TYPE[type]}color:${color};`;
 }
 
-// Shared layout: header with the app name, one body block, and a plain footer
-function renderLayout(bodyHtml: string): string {
+function renderLink(label: string, url: string): string {
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:${COLORS.caramel};text-decoration:underline;">${escapeHtml(label)}</a>`;
+}
+
+function renderTitle(title: string): string {
+  return `<h1 style="${textStyle('title', COLORS.espresso, '0 0 20px 0')}">${escapeHtml(title)}</h1>`;
+}
+
+function renderParagraph(text: string): string {
+  return `<p style="${textStyle('body', COLORS.body, '0 0 16px 0')}">${escapeHtml(text)}</p>`;
+}
+
+// Bulletproof button: a table cell with bgcolor so Outlook desktop keeps the fill.
+function renderButton(label: string, url: string): string {
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 32px 0;">
+                  <tr>
+                    <td align="center" bgcolor="${COLORS.brandBlue}" style="border-radius:8px;background-color:${COLORS.brandBlue};">
+                      <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;font-family:${FONT_STACK};${TYPE.button}color:${COLORS.white};text-decoration:none;border-radius:8px;background-color:${COLORS.brandBlue};">${escapeHtml(label)}</a>
+                    </td>
+                  </tr>
+                </table>`;
+}
+
+interface DetailsInput {
+  url: string;
+  lines: string[];
+}
+
+// Secondary block under a divider: the plain link fallback plus short notes, all in the small size.
+function renderDetails({ url, lines }: DetailsInput): string {
+  const notes = lines.map((line) => `<p style="${textStyle('small', COLORS.muted, '12px 0 0 0')}">${line}</p>`).join('');
+
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="border-top:1px solid ${COLORS.latteDeep};padding-top:24px;">
+                      <p style="${textStyle('small', COLORS.muted)}">Button not working? Paste this link into your browser:</p>
+                      <p style="${textStyle('small', COLORS.caramel, '4px 0 0 0')}word-break:break-all;overflow-wrap:anywhere;">${renderLink(url, url)}</p>
+                      ${notes}
+                    </td>
+                  </tr>
+                </table>`;
+}
+
+interface LayoutInput {
+  title: string;
+  bodyHtml: string;
+  footerNote: string;
+}
+
+// Shared layout: latte background, the app logo, a light card and a muted footer.
+function renderLayout({ title, bodyHtml, footerNote }: LayoutInput): string {
   return `<!DOCTYPE html>
-<html>
-  <body style="margin:0;padding:0;background-color:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f4f6f8;padding:24px 0;">
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light only">
+    <meta name="supported-color-schemes" content="light">
+    <title>${escapeHtml(title)}</title>
+    <style>
+      :root { color-scheme: light only; }
+      @media only screen and (max-width: 600px) {
+        .lc-outer { padding: 24px 12px !important; }
+        .lc-card { padding: 32px 24px !important; }
+      }
+    </style>
+  </head>
+  <body style="margin:0;padding:0;background-color:${COLORS.latte};" bgcolor="${COLORS.latte}">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="${COLORS.latte}" style="background-color:${COLORS.latte};">
       <tr>
-        <td align="center">
-          <table role="presentation" width="480" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+        <td align="center" class="lc-outer" style="padding:40px 16px;">
+          <table role="presentation" width="520" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:520px;">
             <tr>
-              <td style="background-color:${BRAND_COLOR};color:#ffffff;padding:16px 24px;font-size:18px;font-weight:700;">${APP_NAME}</td>
+              <td align="center" style="padding:0 0 24px 0;">
+                <img src="cid:${EMAIL_LOGO_CID}" width="${EMAIL_LOGO_WIDTH}" height="${EMAIL_LOGO_HEIGHT}" alt="${APP_NAME}" style="display:block;width:${EMAIL_LOGO_WIDTH}px;height:auto;border:0;outline:none;text-decoration:none;font-family:${FONT_STACK};${TYPE.title}color:${COLORS.espresso};">
+              </td>
             </tr>
             <tr>
-              <td style="padding:24px;font-size:15px;line-height:1.5;">${bodyHtml}</td>
+              <td class="lc-card" bgcolor="${COLORS.white}" style="padding:40px;background-color:${COLORS.white};border:1px solid ${COLORS.latteDeep};border-radius:16px;">
+                ${bodyHtml}
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:24px 24px 0 24px;">
+                <p style="${textStyle('footer', COLORS.muted)}">${escapeHtml(footerNote)}</p>
+                <p style="${textStyle('footer', COLORS.muted, '4px 0 0 0')}">${escapeHtml(RECEIVING_NOTE)}</p>
+                <p style="${textStyle('footer', COLORS.caramel, '16px 0 0 0')}font-weight:600;">${APP_NAME} · ${escapeHtml(TAGLINE)}</p>
+              </td>
             </tr>
           </table>
         </td>
@@ -55,73 +156,66 @@ function renderLayout(bodyHtml: string): string {
 }
 
 export function verifyEmail({ name, url }: ActionEmailInput): EmailContent {
+  const title = 'Confirm your email';
   const greeting = `Hi ${name},`;
+  const intro = 'Thanks for joining Lean Coffee. Confirm your email address to finish creating your account.';
+  const expiry = 'This link expires in 24 hours.';
+  const ignoreNote = "If you didn't create an account, you can ignore this email.";
 
   return {
-    subject: `Verify your email for ${APP_NAME}`,
-    html: renderLayout(`
-      <p>${escapeHtml(greeting)}</p>
-      <p>Confirm your email address to finish creating your account.</p>
-      <p>${renderButton('Verify email', url)}</p>
-      <p style="font-size:13px;color:#6b7280;">If you did not create an account, you can ignore this email.</p>
-    `),
-    text: [
-      greeting,
-      '',
-      'Confirm your email address to finish creating your account:',
-      url,
-      '',
-      'If you did not create an account, you can ignore this email.',
-    ].join('\n'),
+    subject: `Confirm your email for ${APP_NAME}`,
+    html: renderLayout({
+      title,
+      bodyHtml: `${renderTitle(title)}
+                ${renderParagraph(greeting)}
+                ${renderParagraph(intro)}
+                ${renderButton('Confirm email', url)}
+                ${renderDetails({ url, lines: [escapeHtml(expiry)] })}`,
+      footerNote: ignoreNote,
+    }),
+    text: [greeting, '', intro, '', url, '', expiry, '', ignoreNote].join('\n'),
   };
 }
 
 export function resetPassword({ name, url }: ActionEmailInput): EmailContent {
+  const title = 'Reset your password';
   const greeting = `Hi ${name},`;
+  const intro = 'We received a request to reset your Lean Coffee password. Choose a new one with the button below.';
+  const expiry = 'This link expires in 1 hour.';
+  const ignoreNote = "If you didn't ask for this, you can ignore this email. Your password stays the same.";
 
   return {
     subject: `Reset your ${APP_NAME} password`,
-    html: renderLayout(`
-      <p>${escapeHtml(greeting)}</p>
-      <p>We received a request to reset your password. The link expires in one hour.</p>
-      <p>${renderButton('Reset password', url)}</p>
-      <p style="font-size:13px;color:#6b7280;">If you did not request this, you can ignore this email and your password will stay the same.</p>
-    `),
-    text: [
-      greeting,
-      '',
-      'We received a request to reset your password. The link expires in one hour:',
-      url,
-      '',
-      'If you did not request this, you can ignore this email and your password will stay the same.',
-    ].join('\n'),
+    html: renderLayout({
+      title,
+      bodyHtml: `${renderTitle(title)}
+                ${renderParagraph(greeting)}
+                ${renderParagraph(intro)}
+                ${renderButton('Reset password', url)}
+                ${renderDetails({ url, lines: [escapeHtml(expiry)] })}`,
+      footerNote: ignoreNote,
+    }),
+    text: [greeting, '', intro, '', url, '', expiry, '', ignoreNote].join('\n'),
   };
 }
 
 export function accountExistsNotice({ name, signInUrl, resetUrl }: AccountExistsNoticeInput): EmailContent {
+  const title = 'You already have an account';
   const greeting = `Hi ${name},`;
+  const intro = `Someone tried to create a ${APP_NAME} account with this email address. You already have one, so you can sign in.`;
+  const ignoreNote = "If this wasn't you, you can ignore this email.";
 
   return {
-    subject: `An account already exists for this email`,
-    html: renderLayout(`
-      <p>${escapeHtml(greeting)}</p>
-      <p>Someone tried to create a ${APP_NAME} account with this email address, but an account already exists.</p>
-      <p>${renderButton('Sign in', signInUrl)}</p>
-      <p>Forgot your password? <a href="${escapeHtml(resetUrl)}" style="color:${BRAND_COLOR};">Reset it here</a>.</p>
-      <p style="font-size:13px;color:#6b7280;">If this was not you, you can ignore this email.</p>
-    `),
-    text: [
-      greeting,
-      '',
-      `Someone tried to create a ${APP_NAME} account with this email address, but an account already exists.`,
-      '',
-      'Sign in:',
-      signInUrl,
-      '',
-      'Forgot your password? Reset it here:',
-      resetUrl,
-      '',
-      'If this was not you, you can ignore this email.',
-    ].join('\n'),
+    subject: 'Someone tried to sign up with your email',
+    html: renderLayout({
+      title,
+      bodyHtml: `${renderTitle(title)}
+                ${renderParagraph(greeting)}
+                ${renderParagraph(intro)}
+                ${renderButton('Sign in', signInUrl)}
+                ${renderDetails({ url: signInUrl, lines: [`Forgot your password? ${renderLink('Reset it here', resetUrl)}.`] })}`,
+      footerNote: ignoreNote,
+    }),
+    text: [greeting, '', intro, '', `Sign in: ${signInUrl}`, `Forgot your password? Reset it: ${resetUrl}`, '', ignoreNote].join('\n'),
   };
 }

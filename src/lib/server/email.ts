@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import { EMAIL_LOGO_CID, EMAIL_LOGO_FILENAME, EMAIL_LOGO_PNG_BASE64 } from '@/lib/server/emailLogo';
 
 export interface EmailMessage {
   to: string;
@@ -15,6 +16,11 @@ const RESEND_API_URL = 'https://api.resend.com/emails';
 const SECURE_SMTP_PORT = 465;
 
 let cachedTransporter: Transporter | null = null;
+
+// The templates reference the logo as cid:lean-coffee-logo, so it travels inline with the message.
+function usesInlineLogo(message: EmailMessage): boolean {
+  return message.html.includes(`cid:${EMAIL_LOGO_CID}`);
+}
 
 function isEmailProvider(value: string): value is EmailProvider {
   return (EMAIL_PROVIDERS as readonly string[]).includes(value);
@@ -103,6 +109,16 @@ async function sendWithSmtp(message: EmailMessage): Promise<void> {
     subject: message.subject,
     html: message.html,
     text: message.text,
+    attachments: usesInlineLogo(message)
+      ? [
+          {
+            filename: EMAIL_LOGO_FILENAME,
+            content: Buffer.from(EMAIL_LOGO_PNG_BASE64, 'base64'),
+            contentType: 'image/png',
+            cid: EMAIL_LOGO_CID,
+          },
+        ]
+      : undefined,
   });
 }
 
@@ -119,6 +135,9 @@ async function sendWithResend(message: EmailMessage): Promise<void> {
       subject: message.subject,
       html: message.html,
       text: message.text,
+      attachments: usesInlineLogo(message)
+        ? [{ filename: EMAIL_LOGO_FILENAME, content: EMAIL_LOGO_PNG_BASE64, content_id: EMAIL_LOGO_CID }]
+        : undefined,
     }),
   });
 
