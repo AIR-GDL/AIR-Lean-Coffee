@@ -92,7 +92,7 @@ export default function HistoryPage() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div className="flex-1">
-              <h1 className="text-3xl font-bold text-[#005596]">
+              <h1 className="text-3xl font-bold text-primary">
                 Discussion History
               </h1>
               <p className="text-sm text-muted-foreground mt-1">
@@ -122,7 +122,7 @@ export default function HistoryPage() {
             {history.map((topic) => (
               <Card
                 key={topic._id}
-                className="hover:shadow-md transition-shadow border-l-4 border-l-[#005596]"
+                className="hover:shadow-md transition-shadow border-l-4 border-l-primary"
               >
                 <CardContent className="p-6">
                   <div className="flex items-start justify-between gap-4">
@@ -146,7 +146,7 @@ export default function HistoryPage() {
                         </div>
                         {topic.votes > 0 && (
                           <Badge variant="secondary" className="gap-1">
-                            <span className="font-semibold text-[#005596]">
+                            <span className="font-semibold text-primary">
                               {topic.votes}
                             </span>
                             <span>vote{topic.votes !== 1 ? 's' : ''}</span>

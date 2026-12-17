@@ -1,4 +1,5 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
+import { DEFAULT_BRAND_COLOR, isHexColor } from '@/lib/brand';
 import type { GlobalSettings, SignupPolicySettings } from '@/types';
 
 export interface IGlobalSettings extends Document, GlobalSettings, SignupPolicySettings {
@@ -9,7 +10,7 @@ export const GLOBAL_SETTINGS_KEY = 'global';
 
 export const GLOBAL_SETTINGS_DEFAULTS: GlobalSettings = {
   appName: 'Lean Coffee',
-  brandColor: '#005596',
+  brandColor: DEFAULT_BRAND_COLOR,
   defaultVotesPerUser: 3,
   defaultDiscussionMinutes: 5,
   minDiscussionMinutes: 1,
@@ -117,6 +118,14 @@ export async function getSignupAllowedDomains(): Promise<string[]> {
   return (doc?.signupAllowedDomains ?? [])
     .map((domain) => domain.trim().toLowerCase())
     .filter((domain) => domain.length > 0);
+}
+
+// Returns the brand color for server-rendered content such as emails
+export async function getBrandColor(): Promise<string> {
+  const doc = await GlobalSettingsModel.findOne({ key: GLOBAL_SETTINGS_KEY }).select('brandColor').lean();
+  const color = doc?.brandColor;
+
+  return color && isHexColor(color) ? color.toLowerCase() : DEFAULT_BRAND_COLOR;
 }
 
 export default GlobalSettingsModel;

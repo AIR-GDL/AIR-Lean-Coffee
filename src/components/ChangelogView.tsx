@@ -126,7 +126,7 @@ export default function ChangelogView() {
               <Card key={entry.version} className="overflow-hidden">
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between mb-6">
-                    <Badge className="bg-primary hover:bg-[#004478] text-white text-sm px-3 py-1">
+                    <Badge className="bg-primary hover:bg-primary-blue-hover text-white text-sm px-3 py-1">
                       v{entry.version}
                     </Badge>
                     <span className="text-sm text-muted-foreground">{formatDate(entry.date)}</span>

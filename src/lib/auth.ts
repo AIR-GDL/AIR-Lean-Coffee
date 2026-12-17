@@ -7,7 +7,7 @@ import { validateEnvironmentConfig } from '@/lib/environment';
 import connectDB from '@/lib/mongodb';
 import { sendEmail } from '@/lib/server/email';
 import { accountExistsNotice, resetPassword, verifyEmail } from '@/lib/server/emailTemplates';
-import { getSignupAllowedDomains } from '@/models/GlobalSettings';
+import { getBrandColor, getSignupAllowedDomains } from '@/models/GlobalSettings';
 import User from '@/models/User';
 
 const MONGODB_URI = process.env.MONGODB_URI;
@@ -76,16 +76,34 @@ async function assertSignupDomainAllowed(email: string): Promise<void> {
   }
 }
 
+// Emails follow the brand color from global settings; a lookup failure falls back to the default.
+async function loadBrandColor(): Promise<string | undefined> {
+  try {
+    await connectDB();
+    return await getBrandColor();
+  } catch (error) {
+    console.error('[auth] Could not read the brand color for emails.', error);
+    return undefined;
+  }
+}
+
 // Sends the "account already exists" notice without blocking the sign-up response
 function queueAccountExistsNotice(user: { name: string; email: string }): void {
   const baseUrl = getAppBaseUrl();
-  const content = accountExistsNotice({
-    name: user.name,
-    signInUrl: `${baseUrl}/sign-in`,
-    resetUrl: `${baseUrl}/reset-password`,
-  });
 
-  void sendEmail({ to: user.email, ...content }).catch((error: unknown) => {
+  void loadBrandColor()
+    .then((brandColor) =>
+      sendEmail({
+        to: user.email,
+        ...accountExistsNotice({
+          name: user.name,
+          signInUrl: `${baseUrl}/sign-in`,
+          resetUrl: `${baseUrl}/reset-password`,
+          brandColor,
+        }),
+      }),
+    )
+    .catch((error: unknown) => {
     console.error('[auth] Failed to send account exists notice.', error);
   });
 }
@@ -113,7 +131,7 @@ export const auth = betterAuth({
     minPasswordLength: MIN_PASSWORD_LENGTH,
     resetPasswordTokenExpiresIn: RESET_PASSWORD_EXPIRES_IN_SECONDS,
     sendResetPassword: async ({ user, url }) => {
-      const content = resetPassword({ name: user.name, url });
+      const content = resetPassword({ name: user.name, url, brandColor: await loadBrandColor() });
 
       await sendEmail({ to: user.email, ...content });
     },
@@ -127,7 +145,7 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     expiresIn: VERIFICATION_EXPIRES_IN_SECONDS,
     sendVerificationEmail: async ({ user, url }) => {
-      const content = verifyEmail({ name: user.name, url });
+      const content = verifyEmail({ name: user.name, url, brandColor: await loadBrandColor() });
 
       await sendEmail({ to: user.email, ...content });
     },

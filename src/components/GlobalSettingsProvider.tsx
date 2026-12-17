@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import useSWR from 'swr';
 import { getGlobalSettings, updateGlobalSettings } from '@/lib/api';
+import { DEFAULT_BRAND_COLOR } from '@/lib/brand';
 import type { GlobalSettings, SignupPolicySettings } from '@/types';
 
 /** Public settings, plus the sign-up domain list that the server returns to global admins only. */
@@ -10,7 +11,7 @@ export type GlobalSettingsView = GlobalSettings & Partial<SignupPolicySettings>;
 
 export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
   appName: 'Lean Coffee',
-  brandColor: '#005596',
+  brandColor: DEFAULT_BRAND_COLOR,
   defaultVotesPerUser: 3,
   defaultDiscussionMinutes: 5,
   minDiscussionMinutes: 1,

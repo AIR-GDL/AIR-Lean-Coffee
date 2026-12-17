@@ -110,7 +110,7 @@ export default function ChangelogModal({ isOpen, onClose }: ChangelogModalProps)
         <button
           onClick={onClose}
           className="w-full px-4 py-2 text-white rounded-lg hover:opacity-90 transition"
-          style={{ backgroundColor: '#005596' }}
+          style={{ backgroundColor: 'var(--primary-blue)' }}
         >
           Close
         </button>

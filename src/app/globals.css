@@ -4,7 +4,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --primary-blue: #005596;
+  --primary-blue: #6f4e37; /* Default brand color (coffee); see src/lib/brand.ts */
   /* Derived from --primary-blue so one brand color (global settings) recolors everything. */
   --primary-blue-hover: color-mix(in oklab, var(--primary-blue) 82%, black);
   --primary-blue-light: color-mix(in oklab, var(--primary-blue) 10%, white);

@@ -49,7 +49,7 @@ function validateGlobalSettings(candidate: Record<keyof GlobalSettings, unknown>
   }
 
   if (typeof brandColor !== 'string' || !HEX_COLOR_PATTERN.test(brandColor)) {
-    return { error: 'brandColor must be a hex color like #005596' };
+    return { error: 'brandColor must be a hex color like #6f4e37' };
   }
 
   if (!isIntegerInRange(defaultVotesPerUser, 1, 10)) {

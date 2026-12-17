@@ -440,7 +440,7 @@ export default function BugsPage() {
             <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSaveEdit} className="bg-[#005596] hover:bg-[#004478]">
+            <Button onClick={handleSaveEdit} className="bg-primary hover:bg-primary-blue-hover">
               Save Changes
             </Button>
           </DialogFooter>

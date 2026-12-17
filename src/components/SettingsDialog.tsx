@@ -59,6 +59,9 @@ const ALL_SECTIONS = SECTION_GROUPS.flatMap((group) => group.items);
 
 /** Brand color presets. Data values, not styling, so literal hex is intended here. */
 const BRAND_COLOR_PRESETS = [
+  { name: 'Coffee', value: '#6f4e37' },
+  { name: 'Espresso', value: '#35281c' },
+  { name: 'Caramel', value: '#9a5b1e' },
   { name: 'Lean Coffee blue', value: '#005596' },
   { name: 'Blue', value: '#2563eb' },
   { name: 'Teal', value: '#0f766e' },
@@ -81,7 +84,7 @@ const validateSettings = (draft: GlobalSettingsView): SettingsErrors => {
     errors.appName = 'Use 1 to 40 characters.';
   }
   if (!HEX_COLOR_PATTERN.test(draft.brandColor)) {
-    errors.brandColor = 'Use a hex color like #005596.';
+    errors.brandColor = 'Use a hex color like #6f4e37.';
   }
   if (!isWithin(draft.defaultVotesPerUser, 1, 10)) {
     errors.defaultVotesPerUser = 'Choose between 1 and 10 votes.';
@@ -300,7 +303,7 @@ function AppearanceSection({ draft, errors, onChange }: SectionProps) {
             />
             <input
               type="color"
-              value={isValidColor ? draft.brandColor : '#005596'}
+              value={isValidColor ? draft.brandColor : '#6f4e37'}
               onChange={(e) => onChange('brandColor', e.target.value)}
               className="absolute inset-0 cursor-pointer opacity-0"
             />
