@@ -1,6 +1,7 @@
 import type { BoardReport, BoardReportRange, BoardReportTopic } from '@/types';
 import { getTopicLinks } from '@/lib/topicLinks';
-import { STOP_WORDS, increment, topEntries } from '@/lib/wrapped';
+import { STOP_WORDS, increment, normalizeEmail, resolveVoterEntries, topEntries } from '@/lib/wrapped';
+import { getEffectiveDiscussedSeconds, getMaxRoundSeconds } from '@/lib/discussionTime';
 
 export interface ReportTopic {
   _id: { toString(): string };
@@ -26,7 +27,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const within = (date: Date | null | undefined, start: Date | null, end: Date) =>
   Boolean(date) && (!start || (date as Date) >= start) && (date as Date) < end;
 
-function summarize(topics: ReportTopic[], start: Date | null, end: Date) {
+function summarize(topics: ReportTopic[], start: Date | null, end: Date, maxRoundSeconds: number) {
   const proposed = topics.filter((topic) => within(topic.createdAt, start, end));
   const discussed = topics.filter((topic) => within(topic.discussedAt, start, end));
   return {
@@ -34,17 +35,17 @@ function summarize(topics: ReportTopic[], start: Date | null, end: Date) {
     discussed,
     topicsProposed: proposed.length,
     topicsDiscussed: discussed.length,
-    secondsDiscussed: discussed.reduce((sum, topic) => sum + (topic.totalTimeDiscussed ?? 0), 0),
+    secondsDiscussed: discussed.reduce((sum, topic) => sum + getEffectiveDiscussedSeconds(topic.totalTimeDiscussed, maxRoundSeconds), 0),
     votesCast: proposed.reduce((sum, topic) => sum + (topic.votedBy?.length ?? 0), 0),
   };
 }
 
-const toRef = (topic: ReportTopic): BoardReportTopic => ({
+const toRef = (topic: ReportTopic, seconds: number): BoardReportTopic => ({
   id: topic._id.toString(),
   title: topic.title,
   author: topic.author,
   votes: topic.votes,
-  seconds: topic.totalTimeDiscussed ?? 0,
+  seconds,
   discussedAt: topic.discussedAt ? new Date(topic.discussedAt).toISOString() : null,
 });
 
@@ -95,13 +96,15 @@ export function buildBoardReport(
   range: BoardReportRange,
   nameByEmail: Map<string, string>,
   now = new Date(),
+  maxRoundSeconds = getMaxRoundSeconds(null),
 ): BoardReport {
   const start = range === 'all' ? null : new Date(now.getTime() - RANGE_DAYS[range] * DAY);
-  const current = summarize(topics, start, now);
+  const current = summarize(topics, start, now, maxRoundSeconds);
   const previous =
     range === 'all' || !start
       ? null
-      : summarize(topics, new Date(start.getTime() - RANGE_DAYS[range] * DAY), start);
+      : summarize(topics, new Date(start.getTime() - RANGE_DAYS[range] * DAY), start, maxRoundSeconds);
+  const secondsOf = (topic: ReportTopic) => getEffectiveDiscussedSeconds(topic.totalTimeDiscussed, maxRoundSeconds);
 
   const proposerCounts = new Map<string, number>();
   const voterCounts = new Map<string, number>();
@@ -113,10 +116,12 @@ export function buildBoardReport(
   for (const topic of current.proposed) {
     increment(proposerCounts, topic.author.trim());
     people.add(topic.author.trim().toLowerCase());
-    for (const email of topic.votedBy ?? []) {
-      const voter = nameByEmail.get(email.toLowerCase()) ?? email.split('@')[0];
-      increment(voterCounts, voter);
-      people.add(voter.toLowerCase());
+    for (const rawEmail of topic.votedBy ?? []) {
+      const email = normalizeEmail(rawEmail);
+      if (!email) continue;
+      // Voters are counted by email so two people with the same name stay separate.
+      increment(voterCounts, email);
+      people.add(`email:${email}`);
     }
     weekdayCounts[(new Date(topic.createdAt).getUTCDay() + 6) % 7] += 1;
     for (const raw of topic.title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
@@ -132,7 +137,7 @@ export function buildBoardReport(
     }
   }
 
-  const discussedWithTime = current.discussed.filter((topic) => (topic.totalTimeDiscussed ?? 0) > 0);
+  const discussedWithTime = current.discussed.filter((topic) => secondsOf(topic) > 0);
 
   return {
     range,
@@ -163,9 +168,16 @@ export function buildBoardReport(
     timeline: buildTimeline(topics, range, now),
     weekdays: WEEKDAYS.map((label, index) => ({ label, count: weekdayCounts[index] })),
     topProposers: topEntries(proposerCounts, 6),
-    topVoters: topEntries(voterCounts, 6),
-    mostVoted: [...current.proposed].filter((topic) => topic.votes > 0).sort((a, b) => b.votes - a.votes).slice(0, 5).map(toRef),
-    longest: [...discussedWithTime].sort((a, b) => (b.totalTimeDiscussed ?? 0) - (a.totalTimeDiscussed ?? 0)).slice(0, 5).map(toRef),
+    topVoters: resolveVoterEntries(voterCounts, nameByEmail, 6),
+    mostVoted: [...current.proposed]
+      .filter((topic) => topic.votes > 0)
+      .sort((a, b) => b.votes - a.votes)
+      .slice(0, 5)
+      .map((topic) => toRef(topic, secondsOf(topic))),
+    longest: [...discussedWithTime]
+      .sort((a, b) => secondsOf(b) - secondsOf(a))
+      .slice(0, 5)
+      .map((topic) => toRef(topic, secondsOf(topic))),
     topWords: topEntries(wordCounts, 12).map(({ name, count }) => ({ word: name, count })),
     topDomains: topEntries(domainCounts, 5).map(({ name, count }) => ({ domain: name, count })),
   };

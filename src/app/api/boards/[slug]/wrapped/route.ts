@@ -3,8 +3,11 @@ import connectDB from '@/lib/mongodb';
 import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import Topic from '@/models/Topic';
+import AppSettings from '@/models/AppSettings';
 import User from '@/models/User';
 import { buildWrapped, getPeriodLabel, getPeriodRange, type WrappedTopic } from '@/lib/wrapped';
+import { getMaxRoundSeconds } from '@/lib/discussionTime';
+import { findNameByEmail } from '@/lib/server/userNames';
 import type { WrappedResponse } from '@/types';
 
 const MIN_YEAR = 2020;
@@ -46,7 +49,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const period = { year, month };
     const { start, end } = getPeriodRange(period);
-    const [topics, members] = await Promise.all([
+    const [topics, members, settings] = await Promise.all([
       Topic.find({
         boardId: board._id,
         $or: [{ createdAt: { $gte: start, $lt: end } }, { discussedAt: { $gte: start, $lt: end } }],
@@ -54,10 +57,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         .select('title description links author votes votedBy createdAt discussedAt totalTimeDiscussed')
         .lean(),
       User.find({ _id: { $in: [...memberIds] } }).select('name email').lean(),
+      AppSettings.findOne({ boardId: board._id }).select('maxDiscussionMinutes').lean(),
     ]);
 
-    const nameByEmail = new Map(members.map((member) => [member.email.toLowerCase(), member.name]));
-    const stats = buildWrapped(topics as unknown as WrappedTopic[], period, me, nameByEmail);
+    const nameByEmail = await findNameByEmail(
+      topics.flatMap((topic) => topic.votedBy ?? []),
+      members,
+    );
+    const maxRoundSeconds = getMaxRoundSeconds(settings?.maxDiscussionMinutes);
+    const stats = buildWrapped(topics as unknown as WrappedTopic[], period, me, nameByEmail, maxRoundSeconds);
 
     const response: WrappedResponse = {
       boardName: board.name,

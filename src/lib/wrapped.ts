@@ -6,6 +6,26 @@ import type {
   WrappedTopicRef,
 } from '@/types';
 import { getTopicLinks } from '@/lib/topicLinks';
+import { getEffectiveDiscussedSeconds } from '@/lib/discussionTime';
+
+/** Shown when a voter's account cannot be found. Never the email, which is private. */
+export const UNKNOWN_VOTER_NAME = 'A team member';
+
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+/** Maps normalized emails to display names, for resolving voters. */
+export function buildNameByEmail(users: { name: string; email: string }[]): Map<string, string> {
+  return new Map(users.map((user) => [normalizeEmail(user.email), user.name]));
+}
+
+export function resolveVoterName(email: string, nameByEmail: Map<string, string>): string {
+  return nameByEmail.get(normalizeEmail(email))?.trim() || UNKNOWN_VOTER_NAME;
+}
+
+/** Top voters by normalized email, with names resolved after counting. */
+export function resolveVoterEntries(counts: Map<string, number>, nameByEmail: Map<string, string>, limit: number): WrappedPerson[] {
+  return topEntries(counts, limit).map(({ name: email, count }) => ({ name: resolveVoterName(email, nameByEmail), count }));
+}
 
 export interface WrappedTopic {
   title: string;
@@ -90,10 +110,12 @@ export function buildWrapped(
   period: WrappedPeriod,
   me: { name: string; email: string },
   nameByEmail: Map<string, string>,
+  maxRoundSeconds: number,
 ): { board: WrappedBoardStats; me: WrappedPersonalStats } {
   const { start, end } = getPeriodRange(period);
   const proposed = topics.filter((topic) => inRange(topic.createdAt, start, end));
   const discussed = topics.filter((topic) => inRange(topic.discussedAt, start, end));
+  const secondsOf = (topic: WrappedTopic) => getEffectiveDiscussedSeconds(topic.totalTimeDiscussed, maxRoundSeconds);
 
   const proposerCounts = new Map<string, number>();
   const voterCounts = new Map<string, number>();
@@ -105,12 +127,14 @@ export function buildWrapped(
   for (const topic of proposed) {
     const author = topic.author.trim();
     increment(proposerCounts, author);
-    people.add(normalizeName(author));
+    people.add(`name:${normalizeName(author)}`);
 
-    for (const email of topic.votedBy ?? []) {
-      const voter = nameByEmail.get(email.toLowerCase()) ?? email.split('@')[0];
-      increment(voterCounts, voter);
-      people.add(normalizeName(voter));
+    for (const rawEmail of topic.votedBy ?? []) {
+      const email = normalizeEmail(rawEmail);
+      if (!email) continue;
+      // Voters are counted by email so two people with the same name stay separate.
+      increment(voterCounts, email);
+      people.add(`email:${email}`);
     }
 
     const created = new Date(topic.createdAt);
@@ -130,14 +154,14 @@ export function buildWrapped(
     }
   }
 
-  const secondsDiscussed = discussed.reduce((sum, topic) => sum + (topic.totalTimeDiscussed ?? 0), 0);
+  const secondsDiscussed = discussed.reduce((sum, topic) => sum + secondsOf(topic), 0);
   const toRef = (topic: WrappedTopic, value: number): WrappedTopicRef => ({
     title: topic.title,
     author: topic.author,
     value,
   });
   const mostVoted = [...proposed].sort((a, b) => b.votes - a.votes)[0];
-  const longest = [...discussed].sort((a, b) => (b.totalTimeDiscussed ?? 0) - (a.totalTimeDiscussed ?? 0))[0];
+  const longest = [...discussed].sort((a, b) => secondsOf(b) - secondsOf(a))[0];
   const [busiest] = topEntries(busiestCounts, 1);
   const [topDomain] = topEntries(domainCounts, 1);
   const leaderboard = topEntries(proposerCounts, 5);
@@ -149,10 +173,10 @@ export function buildWrapped(
     votesCast: proposed.reduce((sum, topic) => sum + (topic.votedBy?.length ?? 0), 0),
     participants: people.size,
     topProposer: leaderboard[0] ?? null,
-    topVoter: topEntries(voterCounts, 1)[0] ?? null,
+    topVoter: resolveVoterEntries(voterCounts, nameByEmail, 1)[0] ?? null,
     mostVotedTopic: mostVoted && mostVoted.votes > 0 ? toRef(mostVoted, mostVoted.votes) : null,
     longestDiscussion:
-      longest && (longest.totalTimeDiscussed ?? 0) > 0 ? toRef(longest, longest.totalTimeDiscussed ?? 0) : null,
+      longest && secondsOf(longest) > 0 ? toRef(longest, secondsOf(longest)) : null,
     busiest: busiest ? { label: busiest.name, count: busiest.count } : null,
     topWords: topEntries(wordCounts, 8).map(({ name, count }) => ({ word: name, count })),
     topDomain: topDomain ? { domain: topDomain.name, count: topDomain.count } : null,
@@ -160,7 +184,7 @@ export function buildWrapped(
   };
 
   const myName = normalizeName(me.name);
-  const myEmail = me.email.toLowerCase();
+  const myEmail = normalizeEmail(me.email);
   const mine = proposed.filter((topic) => normalizeName(topic.author) === myName);
   const myDiscussed = discussed.filter((topic) => normalizeName(topic.author) === myName);
   const bestTopic = [...mine].sort((a, b) => b.votes - a.votes)[0];
@@ -170,10 +194,10 @@ export function buildWrapped(
   const personal: Omit<WrappedPersonalStats, 'persona'> = {
     name: me.name,
     topicsProposed: mine.length,
-    votesCast: proposed.filter((topic) => topic.votedBy?.some((email) => email.toLowerCase() === myEmail)).length,
+    votesCast: proposed.filter((topic) => topic.votedBy?.some((email) => normalizeEmail(email) === myEmail)).length,
     votesReceived: mine.reduce((sum, topic) => sum + topic.votes, 0),
     topicsDiscussed: myDiscussed.length,
-    secondsOnTopics: myDiscussed.reduce((sum, topic) => sum + (topic.totalTimeDiscussed ?? 0), 0),
+    secondsOnTopics: myDiscussed.reduce((sum, topic) => sum + secondsOf(topic), 0),
     bestTopic: bestTopic ? toRef(bestTopic, bestTopic.votes) : null,
     rank: rankIndex >= 0 ? rankIndex + 1 : null,
     totalProposers: ranking.length,

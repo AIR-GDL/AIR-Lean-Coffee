@@ -3,8 +3,11 @@ import connectDB from '@/lib/mongodb';
 import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import Topic from '@/models/Topic';
+import AppSettings from '@/models/AppSettings';
 import User from '@/models/User';
 import { REPORT_RANGES, buildBoardReport, type ReportTopic } from '@/lib/boardReport';
+import { getMaxRoundSeconds } from '@/lib/discussionTime';
+import { findNameByEmail } from '@/lib/server/userNames';
 import type { BoardReportRange } from '@/types';
 
 /**
@@ -34,15 +37,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Only board members can view reports' }, { status: 403 });
     }
 
-    const [topics, members] = await Promise.all([
+    const [topics, members, settings] = await Promise.all([
       Topic.find({ boardId: board._id })
         .select('title description links author votes votedBy status createdAt discussedAt totalTimeDiscussed')
         .lean(),
       User.find({ _id: { $in: [...memberIds] } }).select('name email').lean(),
+      AppSettings.findOne({ boardId: board._id }).select('maxDiscussionMinutes').lean(),
     ]);
-    const nameByEmail = new Map(members.map((member) => [member.email.toLowerCase(), member.name]));
+    const nameByEmail = await findNameByEmail(
+      topics.flatMap((topic) => topic.votedBy ?? []),
+      members,
+    );
+    const maxRoundSeconds = getMaxRoundSeconds(settings?.maxDiscussionMinutes);
 
-    return NextResponse.json(buildBoardReport(topics as unknown as ReportTopic[], range, nameByEmail));
+    return NextResponse.json(
+      buildBoardReport(topics as unknown as ReportTopic[], range, nameByEmail, new Date(), maxRoundSeconds),
+    );
   } catch (error) {
     console.error('Error building board report:', error);
     return NextResponse.json({ error: 'Failed to build the report' }, { status: 500 });

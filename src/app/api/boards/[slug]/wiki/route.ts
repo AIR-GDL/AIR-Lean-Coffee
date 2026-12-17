@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import { getBoardAccess } from '@/lib/boardAccess';
 import { requireSessionUser } from '@/lib/server/session';
+import AppSettings from '@/models/AppSettings';
 import Topic from '@/models/Topic';
 import WikiCollection from '@/models/WikiCollection';
+import { getEffectiveDiscussedSeconds, getMaxRoundSeconds } from '@/lib/discussionTime';
 import type { WikiCollection as WikiCollectionDto, WikiPage, WikiResponse } from '@/types';
 
 /** The board's knowledge base: its collections and every discussed topic. Members only. */
@@ -16,13 +18,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const access = await getBoardAccess(slug, auth.user);
     if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
-    const [collections, topics] = await Promise.all([
+    const [collections, topics, settings] = await Promise.all([
       WikiCollection.find({ boardId: access.board._id }).sort({ name: 1 }).lean(),
       Topic.find({ boardId: access.board._id, status: 'discussed' })
         .select('title description links linkTitles author votes createdAt discussedAt totalTimeDiscussed wikiCollectionId wikiNotes wikiUpdatedAt wikiUpdatedBy')
         .sort({ discussedAt: -1, createdAt: -1 })
         .lean(),
+      AppSettings.findOne({ boardId: access.board._id }).select('maxDiscussionMinutes').lean(),
     ]);
+    const maxRoundSeconds = getMaxRoundSeconds(settings?.maxDiscussionMinutes);
 
     const response: WikiResponse = {
       boardName: access.board.name,
@@ -49,7 +53,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           votes: topic.votes ?? 0,
           createdAt: new Date(topic.createdAt).toISOString(),
           discussedAt: topic.discussedAt ? new Date(topic.discussedAt).toISOString() : null,
-          totalTimeDiscussed: topic.totalTimeDiscussed ?? 0,
+          // Older topics may hold wall-clock time; the cap keeps their totals realistic.
+          totalTimeDiscussed: getEffectiveDiscussedSeconds(topic.totalTimeDiscussed, maxRoundSeconds),
           collectionId: topic.wikiCollectionId ? topic.wikiCollectionId.toString() : null,
           notes: topic.wikiNotes ?? '',
           updatedAt: topic.wikiUpdatedAt ? new Date(topic.wikiUpdatedAt).toISOString() : null,
