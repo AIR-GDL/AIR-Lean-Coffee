@@ -2,7 +2,7 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
-## [5.0.0] - 16 Dec 2026
+## [5.0.0] - 17 Dec 2026
 
 ### Breaking Changes
 - Accounts now use an email and a password, with email confirmation. They replace the name and email sign-in.
@@ -21,6 +21,8 @@ All notable changes to Lean Coffee will be documented in this file.
 - Per-board allowed email domains, so a board can limit who may join
 - Email delivery through SMTP or Resend, with a console mode for local development
 - Topic read mode, and page titles shown for links in topics
+- Show and hide toggle on every password field (sign in, sign up, reset password, and board passwords)
+- Board admins can set, change or remove the board password from the board settings
 
 ### Security
 - The server no longer trusts the client to say who the user is
@@ -30,14 +32,19 @@ All notable changes to Lean Coffee will be documented in this file.
 ### Fixed
 - Pusher events are scoped to their board, and discussion extra time is saved
 - Exported Wrapped text no longer overlaps or gets cut off
+- Members who join a password-protected board are no longer asked for the password again after signing in
+- Board admin dialog no longer logs a duplicate-key error when it opens
 
 ### Changed
 - Toasts restyled to match the app
+- Coffee is the default brand color, and the app's brand color is used across the interface
+- Auth emails redesigned with the app logo and one consistent type scale, themed with the brand color
 
 ### Technical
 - Better Auth 1.7 for sessions and email and password, with a MongoDB adapter
 - nodemailer for SMTP email
 - New `migrate:auth` script (`scripts/migrate-auth.ts`). It supports `--dry-run`, requires `--confirm` for writes, and never deletes documents
+- `.env.local.example` organized by section, with the auth and email block tidied
 
 ## [4.3.0] - 12 Dec 2026
 
