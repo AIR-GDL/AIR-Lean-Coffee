@@ -2,6 +2,14 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.0.2] - 17 Dec 2026
+
+### Fixed
+- Verification, password reset and account notice emails are delivered in production; the server now waits for each email to finish sending.
+
+### Technical
+- Replaced the deprecated Mongoose `new: true` option with `returnDocument: 'after'`.
+
 ## [5.0.1] - 17 Dec 2026
 
 ### Fixed
