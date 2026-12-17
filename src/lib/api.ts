@@ -1,24 +1,27 @@
-import { CreateUserRequest, CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse, BoardReport, BoardReportRange, WikiCollection, WikiPage, WikiResponse } from '@/types';
+import { CreateTopicRequest, UpdateTopicRequest, CreateBoardRequest, JoinBoardRequest, User, Topic, Board, BoardAdminSummary, GlobalSettings, WrappedResponse, BoardReport, BoardReportRange, WikiCollection, WikiPage, WikiResponse } from '@/types';
 
-// User API calls
-export async function createOrGetUser(data: CreateUserRequest): Promise<User> {
-  const response = await fetch('/api/users', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
+// The server identifies the requester from the Better Auth session cookie, so
+// these calls never send the user's email or any identity header.
+
+// Returns the app User for the current Better Auth session, or null when signed out (401).
+export async function fetchCurrentUser(): Promise<User | null> {
+  const response = await fetch('/api/me', { cache: 'no-store' });
+
+  if (response.status === 401) {
+    return null;
+  }
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || 'Failed to create/get user');
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.error || 'Failed to load current user');
   }
 
   return response.json();
 }
 
 // Board API calls
-export async function fetchUserBoards(email: string): Promise<Board[]> {
-  const response = await fetch(`/api/boards?email=${encodeURIComponent(email)}`, {
+export async function fetchUserBoards(): Promise<Board[]> {
+  const response = await fetch('/api/boards', {
     cache: 'no-store',
   });
 
@@ -30,7 +33,7 @@ export async function fetchUserBoards(email: string): Promise<Board[]> {
   return response.json();
 }
 
-export async function createBoard(data: CreateBoardRequest & { userEmail: string }): Promise<Board> {
+export async function createBoard(data: CreateBoardRequest): Promise<Board> {
   const response = await fetch('/api/boards', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -58,7 +61,7 @@ export async function fetchBoardBySlug(slug: string): Promise<Board> {
   return response.json();
 }
 
-export async function joinBoard(slug: string, data: JoinBoardRequest & { userEmail: string }): Promise<Board & { joined?: boolean; alreadyMember?: boolean }> {
+export async function joinBoard(slug: string, data: JoinBoardRequest): Promise<Board & { joined?: boolean; alreadyMember?: boolean }> {
   const response = await fetch(`/api/boards/${slug}/join`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -76,6 +79,25 @@ export async function joinBoard(slug: string, data: JoinBoardRequest & { userEma
   return response.json();
 }
 
+// Updates the board name and/or its "who can join" email domains. Only board admins can call this.
+export async function updateBoardSettings(
+  slug: string,
+  changes: { name?: string; allowedEmailDomains?: string[] },
+): Promise<Board> {
+  const response = await fetch(`/api/boards/${slug}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to save board settings');
+  }
+
+  return response.json();
+}
+
 // Topic API calls
 export async function fetchTopics(boardId: string): Promise<Topic[]> {
   const response = await fetch(`/api/topics?boardId=${boardId}`, {
@@ -84,7 +106,7 @@ export async function fetchTopics(boardId: string): Promise<Topic[]> {
 
   if (!response.ok) {
     const error = await response.json();
-    
+
     // If user not found (404), redirect to register
     if (response.status === 404) {
       if (typeof window !== 'undefined') {
@@ -92,7 +114,7 @@ export async function fetchTopics(boardId: string): Promise<Topic[]> {
       }
       throw new Error('User not found');
     }
-    
+
     throw new Error(error.error || 'Failed to fetch topics');
   }
 
@@ -149,61 +171,26 @@ export async function fetchAllUsers(boardId?: string): Promise<User[]> {
 
   if (!response.ok) {
     const error = await response.json();
-    
-    // If user not found (404), clear session and redirect to register
+
+    // If user not found (404), redirect to register
     if (response.status === 404) {
       if (typeof window !== 'undefined') {
-        // Clear session storage
-        sessionStorage.removeItem('lean-coffee-user');
-        sessionStorage.removeItem('lean-coffee-session');
-        // Redirect to register
         window.location.href = '/';
       }
       throw new Error('User not found');
     }
-    
+
     throw new Error(error.error || 'Failed to fetch users');
   }
 
-  const users = await response.json();
-  
-  // Check if current user exists in the list
-  if (typeof window !== 'undefined') {
-    const currentUserStr = sessionStorage.getItem('lean-coffee-user');
-    if (currentUserStr) {
-      try {
-        const currentUser = JSON.parse(currentUserStr);
-        const userExists = users.some((u: User) => u.email === currentUser.email);
-        
-        // If current user doesn't exist in the list, they were deleted
-        if (!userExists) {
-          // Clear session storage
-          sessionStorage.removeItem('lean-coffee-user');
-          sessionStorage.removeItem('lean-coffee-session');
-          // Redirect to register
-          window.location.href = '/';
-          throw new Error('Current user not found in users list');
-        }
-      } catch (error) {
-        // If error parsing, clear and redirect
-        if (error instanceof Error && error.message !== 'Current user not found in users list') {
-          sessionStorage.removeItem('lean-coffee-user');
-          sessionStorage.removeItem('lean-coffee-session');
-          window.location.href = '/';
-        }
-        throw error;
-      }
-    }
-  }
-
-  return users;
+  return response.json();
 }
 
 // Update user role
-export async function updateUserName(userId: string, name: string, requestedByEmail: string): Promise<User> {
+export async function updateUserName(userId: string, name: string): Promise<User> {
   const response = await fetch(`/api/users/${userId}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-By-Email': requestedByEmail },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   });
 
@@ -215,10 +202,10 @@ export async function updateUserName(userId: string, name: string, requestedByEm
   return response.json();
 }
 
-export async function updateUserRole(userId: string, roles: string[], requestedByEmail: string): Promise<User> {
+export async function updateUserRole(userId: string, roles: string[]): Promise<User> {
   const response = await fetch(`/api/users/${userId}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-By-Email': requestedByEmail },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ roles }),
   });
 
@@ -245,11 +232,8 @@ export async function deleteUser(userId: string): Promise<void> {
 // Board admin management
 export async function fetchBoardAdmins(
   slug: string,
-  requestedByEmail: string,
 ): Promise<{ admins: BoardAdminSummary[]; candidates: BoardAdminSummary[] }> {
-  const response = await fetch(`/api/boards/${slug}/admins`, {
-    headers: { 'X-Requested-By-Email': requestedByEmail },
-  });
+  const response = await fetch(`/api/boards/${slug}/admins`);
 
   if (!response.ok) {
     const error = await response.json();
@@ -259,11 +243,11 @@ export async function fetchBoardAdmins(
   return response.json();
 }
 
-export async function addBoardAdmin(slug: string, adminEmail: string, requestedByEmail: string): Promise<{ message: string }> {
+export async function addBoardAdmin(slug: string, adminEmail: string): Promise<{ message: string }> {
   const response = await fetch(`/api/boards/${slug}/admins`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ adminEmail, requestedByEmail }),
+    body: JSON.stringify({ adminEmail }),
   });
 
   if (!response.ok) {
@@ -274,11 +258,11 @@ export async function addBoardAdmin(slug: string, adminEmail: string, requestedB
   return response.json();
 }
 
-export async function removeBoardAdmin(slug: string, adminEmail: string, requestedByEmail: string): Promise<{ message: string }> {
+export async function removeBoardAdmin(slug: string, adminEmail: string): Promise<{ message: string }> {
   const response = await fetch(`/api/boards/${slug}/admins`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ adminEmail, requestedByEmail }),
+    body: JSON.stringify({ adminEmail }),
   });
 
   if (!response.ok) {
@@ -303,11 +287,11 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
   return response.json();
 }
 
-export async function updateGlobalSettings(requestedByEmail: string, changes: Partial<GlobalSettings>): Promise<GlobalSettings> {
+export async function updateGlobalSettings(changes: Partial<GlobalSettings>): Promise<GlobalSettings> {
   const response = await fetch('/api/global-settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...changes, requestedByEmail }),
+    body: JSON.stringify(changes),
   });
 
   if (!response.ok) {
@@ -335,13 +319,10 @@ export async function fetchDiscussionHistory(boardId: string): Promise<Topic[]> 
 export async function fetchBoardWrapped(
   slug: string,
   period: { year: number; month: number | null },
-  requestedByEmail: string,
 ): Promise<WrappedResponse> {
   const params = new URLSearchParams({ year: String(period.year) });
   if (period.month) params.set('month', String(period.month));
-  const response = await fetch(`/api/boards/${encodeURIComponent(slug)}/wrapped?${params}`, {
-    headers: { 'X-Requested-By-Email': requestedByEmail },
-  });
+  const response = await fetch(`/api/boards/${encodeURIComponent(slug)}/wrapped?${params}`);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.error || 'Failed to load the recap');
@@ -349,9 +330,8 @@ export async function fetchBoardWrapped(
   return response.json();
 }
 
-export async function fetchBoardReport(slug: string, range: BoardReportRange, requestedByEmail: string): Promise<BoardReport> {
+export async function fetchBoardReport(slug: string, range: BoardReportRange): Promise<BoardReport> {
   const response = await fetch(`/api/boards/${encodeURIComponent(slug)}/report?range=${range}`, {
-    headers: { 'X-Requested-By-Email': requestedByEmail },
     cache: 'no-store',
   });
   if (!response.ok) {
@@ -363,11 +343,11 @@ export async function fetchBoardReport(slug: string, range: BoardReportRange, re
 
 // Wiki API calls
 
-async function wikiRequest<T>(url: string, requestedByEmail: string, init?: RequestInit): Promise<T> {
+async function wikiRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-By-Email': requestedByEmail, ...init?.headers },
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
@@ -376,12 +356,12 @@ async function wikiRequest<T>(url: string, requestedByEmail: string, init?: Requ
   return response.json();
 }
 
-export function fetchWiki(slug: string, requestedByEmail: string) {
-  return wikiRequest<WikiResponse>(`/api/boards/${encodeURIComponent(slug)}/wiki`, requestedByEmail);
+export function fetchWiki(slug: string) {
+  return wikiRequest<WikiResponse>(`/api/boards/${encodeURIComponent(slug)}/wiki`);
 }
 
-export function createWikiCollection(slug: string, data: { name: string; description?: string; color?: string }, requestedByEmail: string) {
-  return wikiRequest<WikiCollection>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections`, requestedByEmail, {
+export function createWikiCollection(slug: string, data: { name: string; description?: string; color?: string }) {
+  return wikiRequest<WikiCollection>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections`, {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -391,16 +371,15 @@ export function updateWikiCollection(
   slug: string,
   collectionId: string,
   data: { name?: string; description?: string; color?: string },
-  requestedByEmail: string,
 ) {
-  return wikiRequest<WikiCollection>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections/${collectionId}`, requestedByEmail, {
+  return wikiRequest<WikiCollection>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections/${collectionId}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
 }
 
-export function deleteWikiCollection(slug: string, collectionId: string, requestedByEmail: string) {
-  return wikiRequest<{ deleted: boolean }>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections/${collectionId}`, requestedByEmail, {
+export function deleteWikiCollection(slug: string, collectionId: string) {
+  return wikiRequest<{ deleted: boolean }>(`/api/boards/${encodeURIComponent(slug)}/wiki/collections/${collectionId}`, {
     method: 'DELETE',
   });
 }
@@ -409,20 +388,17 @@ export function updateWikiPage(
   slug: string,
   topicId: string,
   data: { collectionId?: string | null; notes?: string },
-  requestedByEmail: string,
 ) {
   return wikiRequest<Pick<WikiPage, 'collectionId' | 'notes' | 'updatedAt' | 'updatedBy'>>(
     `/api/boards/${encodeURIComponent(slug)}/wiki/pages/${topicId}`,
-    requestedByEmail,
     { method: 'PATCH', body: JSON.stringify(data) },
   );
 }
 
 /** Reads a page's title on the server so a link can show friendly display text. */
-export async function fetchLinkTitle(url: string, requestedByEmail: string): Promise<string | null> {
+export async function fetchLinkTitle(url: string): Promise<string | null> {
   try {
     const response = await fetch(`/api/link-preview?url=${encodeURIComponent(url)}`, {
-      headers: { 'X-Requested-By-Email': requestedByEmail },
       cache: 'no-store',
     });
     if (!response.ok) return null;

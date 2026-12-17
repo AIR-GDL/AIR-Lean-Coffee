@@ -1,25 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
+import { isEmailDomainAllowed } from '@/lib/boardAccess';
 import Board from '@/models/Board';
 import User from '@/models/User';
 
+/** Joins the signed-in user to a board, validating the board password when one is set. */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
     await connectDB();
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
     const { slug } = await params;
     const body = await request.json();
-    const { userEmail, password } = body;
-
-    if (!userEmail) {
-      return NextResponse.json(
-        { error: 'userEmail is required' },
-        { status: 400 }
-      );
-    }
+    const { password } = body;
 
     const board = await Board.findOne({ slug });
 
@@ -30,18 +29,26 @@ export async function POST(
       );
     }
 
-    const user = await User.findOne({ email: userEmail.toLowerCase() });
+    // Admins and the creator are never blocked by the domain list. Everyone else must match it.
+    const allowedEmailDomains = board.allowedEmailDomains ?? [];
+    const isPrivileged =
+      board.createdBy.toString() === me._id.toString() ||
+      board.admins.some((adminId) => adminId.toString() === me._id.toString());
 
-    if (!user) {
+    if (!isPrivileged && !isEmailDomainAllowed(me.email, allowedEmailDomains)) {
+      const allowedList = allowedEmailDomains.map((domain) => `@${domain}`).join(', ');
       return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
+        {
+          error: `This board is limited to ${allowedList} accounts`,
+          allowedEmailDomains,
+        },
+        { status: 403 }
       );
     }
 
     // Check if user is already a member
     const isMember = board.members.some(
-      (memberId) => memberId.toString() === user._id.toString()
+      (memberId) => memberId.toString() === me._id.toString()
     );
 
     if (isMember) {
@@ -59,7 +66,7 @@ export async function POST(
 
     // If board has password, validate it
     if (board.password) {
-      if (!password) {
+      if (!password || typeof password !== 'string') {
         return NextResponse.json(
           { error: 'Password is required to join this board', requiresPassword: true },
           { status: 403 }
@@ -78,11 +85,11 @@ export async function POST(
 
     // Add user to board members
     await Board.findByIdAndUpdate(board._id, {
-      $addToSet: { members: user._id },
+      $addToSet: { members: me._id },
     });
 
     // Add board to user's boards list
-    await User.findByIdAndUpdate(user._id, {
+    await User.findByIdAndUpdate(me._id, {
       $addToSet: { boards: board._id },
     });
 

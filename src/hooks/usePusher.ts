@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import type { PresenceChannel } from 'pusher-js';
 import { usePusher as usePusherContext } from '@/context/PusherContext';
-import { setPresenceUserInfo } from '@/lib/pusher-client';
 import { EVENTS, boardPresenceChannel } from '@/lib/realtime';
 import { useBoardChannel } from './useBoardChannel';
 
@@ -47,16 +46,14 @@ interface PresenceMember {
 
 /**
  * Who is online on one board. Pass `boardId` only once the user is a member:
- * the server authorizes the presence channel against board membership.
+ * the server authorizes the presence channel against the session and board membership.
  */
-export function usePresenceChannel(userInfo: { email: string; name: string } | null, boardId: string | undefined) {
+export function usePresenceChannel(boardId: string | undefined) {
   const { subscribe, unsubscribe } = usePusherContext();
   const [onlineUsers, setOnlineUsers] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
-    if (!userInfo || !boardId) return;
-    // Auth headers read this before the subscription request.
-    setPresenceUserInfo(userInfo);
+    if (!boardId) return;
 
     const channelName = boardPresenceChannel(boardId);
     const channel = subscribe(channelName) as PresenceChannel | null;
@@ -87,7 +84,7 @@ export function usePresenceChannel(userInfo: { email: string; name: string } | n
       unsubscribe(channelName);
       setOnlineUsers(new Map());
     };
-  }, [userInfo, boardId, subscribe, unsubscribe]);
+  }, [boardId, subscribe, unsubscribe]);
 
   return { onlineUsers };
 }

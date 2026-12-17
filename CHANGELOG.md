@@ -2,6 +2,43 @@
 
 All notable changes to Lean Coffee will be documented in this file.
 
+## [5.0.0] - 16 Dec 2026
+
+### Breaking Changes
+- Accounts now use an email and a password, with email confirmation. They replace the name and email sign-in.
+  - Existing users sign up once with the same email address. Their votes, boards and roles stay linked to the account.
+- Everyone is signed out once when this version is deployed.
+- New required environment variables: `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`, plus `EMAIL_PROVIDER` and its email settings (see `docs/ENVIRONMENTS.md`).
+  - Vercel: set these for Preview and Production before deploying. Production must use `EMAIL_PROVIDER=smtp` or `resend`.
+  - After deploy, an admin should set the sign-up domain list to `improving.com` in Settings. An empty list lets anyone sign up.
+- Identity comes only from the server session. Clients no longer send identity in headers or request bodies.
+
+### Added
+- Sign up, sign in and sign out with an email and a password
+- Email confirmation before the first sign-in, with a resend option
+- Forgot password and reset password by email
+- Sign-up domain setting for admins, so only listed email domains can create an account (empty means anyone)
+- Per-board allowed email domains, so a board can limit who may join
+- Email delivery through SMTP or Resend, with a console mode for local development
+- Topic read mode, and page titles shown for links in topics
+
+### Security
+- The server no longer trusts the client to say who the user is
+- Real-time presence and publishing need a signed-in session, and only board members can use a board
+- Several API routes gained membership and admin checks in the database
+
+### Fixed
+- Pusher events are scoped to their board, and discussion extra time is saved
+- Exported Wrapped text no longer overlaps or gets cut off
+
+### Changed
+- Toasts restyled to match the app
+
+### Technical
+- Better Auth 1.7 for sessions and email and password, with a MongoDB adapter
+- nodemailer for SMTP email
+- New `migrate:auth` script (`scripts/migrate-auth.ts`). It supports `--dry-run`, requires `--confirm` for writes, and never deletes documents
+
 ## [4.3.0] - 12 Dec 2026
 
 ### Added

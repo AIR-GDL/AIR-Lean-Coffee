@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import connectDB from '@/lib/mongodb';
-import User from '@/models/User';
 import { normalizeTopicLink } from '@/lib/topicLinks';
 import { fetchLinkTitle } from '@/lib/server/linkPreview';
+import { requireSessionUser } from '@/lib/server/session';
 
 export const runtime = 'nodejs';
 
@@ -18,20 +17,12 @@ const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
  */
 export async function GET(request: NextRequest) {
   try {
-    const email = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
-    if (!email) {
-      return NextResponse.json({ error: 'Requester email is required' }, { status: 400, headers: NO_STORE_HEADERS });
-    }
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
 
     const url = normalizeTopicLink(request.nextUrl.searchParams.get('url'));
     if (!url) {
       return NextResponse.json({ error: 'A valid http(s) URL is required' }, { status: 400, headers: NO_STORE_HEADERS });
-    }
-
-    await connectDB();
-    const isKnownUser = await User.exists({ email });
-    if (!isKnownUser) {
-      return NextResponse.json({ error: 'Unknown user' }, { status: 403, headers: NO_STORE_HEADERS });
     }
 
     const title = await fetchLinkTitle(url);

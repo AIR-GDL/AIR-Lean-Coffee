@@ -13,24 +13,24 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { usePusherHistory } from '@/hooks/usePusherHistory';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 export default function HistoryPage() {
   const router = useRouter();
+  const { user, isLoading: isUserLoading } = useCurrentUser();
+  const isAuthenticated = Boolean(user);
   const [history, setHistory] = useState<Topic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null);
 
   useEffect(() => {
-    // Check authentication
-    const storedUser = sessionStorage.getItem('lean-coffee-user');
-    if (!storedUser) {
+    if (isUserLoading) return;
+    if (!isAuthenticated) {
       router.push('/');
       return;
     }
-    setIsAuthenticated(true);
     loadHistory();
-  }, [router]);
+  }, [router, isUserLoading, isAuthenticated]);
 
   // Subscribe to Pusher events for real-time updates
   usePusherHistory({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import { getBoardAccess } from '@/lib/boardAccess';
+import { requireSessionUser } from '@/lib/server/session';
 import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 import { sanitizeTopicHtml } from '@/lib/richText';
 import Topic from '@/models/Topic';
@@ -18,7 +19,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     await connectDB();
     const { slug, topicId } = await params;
     if (!mongoose.isValidObjectId(topicId)) return NextResponse.json({ error: 'Page not found' }, { status: 404 });
-    const access = await getBoardAccess(slug, request.headers.get('x-requested-by-email'));
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const access = await getBoardAccess(slug, auth.user);
     if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
     const body = await request.json().catch(() => null);

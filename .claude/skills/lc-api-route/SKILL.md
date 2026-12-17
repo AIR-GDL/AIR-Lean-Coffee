@@ -64,20 +64,24 @@ Return `{ error: string }` with 400 for bad input, 401 for a wrong board passwor
 
 ## Identity and admin checks
 
-There is no server session. `userEmail`, `requestedByEmail`, `author`, and the `X-User-Info` header come from the client, so treat them as untrusted. An admin check reads the board from the database and compares ids:
+The caller is the signed-in user from the Better Auth session cookie. Never read identity from headers, query strings or the request body (`X-User-Info`, `X-Requested-By-Email`, `email`, `requestedByEmail` are removed). Resolve the caller with `requireSessionUser(request)` from `src/lib/server/session.ts`, after `await connectDB()`. It returns the app `User` for a verified session, or a 401 response to send back:
 
 ```ts
-const requester = await User.findOne({ email: requestedByEmail.toLowerCase() });
-if (!requester) {
-  return NextResponse.json({ error: 'Requester not found' }, { status: 404 });
+const sessionResult = await requireSessionUser(request);
+if (sessionResult.response) {
+  return sessionResult.response;
 }
+const requester = sessionResult.user;
 
 const isAdmin = board.admins.some(
   (id) => id.toString() === requester._id.toString()
 );
+if (!isAdmin) {
+  return NextResponse.json({ error: 'Only board admins can do this' }, { status: 403 });
+}
 ```
 
-The email is still client-supplied, so the check is authorization against stored data, not authentication. Say so in the PR for any new admin-only action.
+Membership and admin rights are always checked in the database for that board. A valid session only proves who the caller is, not what they may do. Board-level actions also apply the board's `allowedEmailDomains` rule where the spec requires it.
 
 ## Real-time notification
 

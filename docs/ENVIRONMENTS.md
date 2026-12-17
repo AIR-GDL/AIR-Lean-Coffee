@@ -41,6 +41,60 @@ The Vercel scope rules are:
 
 Use one database user per environment in `MONGODB_URI`, with `readWrite` on its own database only. The runtime users never receive access to `air-lean-coffee` or to another environment's database.
 
+## Authentication and email
+
+Users sign in with an email and a password (Better Auth). They verify their email before the first sign-in, and reset the password by email. The server reads the signed-in user from a session cookie. Identity is never taken from a header or a request body. Sign-up domain rules come from the admin settings, not from environment variables. See `openspec/changes/email-password-auth/`.
+
+### New variables
+
+| Variable | Purpose |
+| --- | --- |
+| `BETTER_AUTH_SECRET` | Signs sessions and tokens. Required in every environment. Generate it with `openssl rand -base64 32`. Each environment needs its own value, so a session from one environment cannot be used in another. Never commit it. |
+| `BETTER_AUTH_URL` | Public origin of the deployment, used in email links. No trailing slash. |
+| `EMAIL_PROVIDER` | `console`, `smtp` or `resend`. `console` writes the links to the server log and is allowed only when `APP_ENV=develop`. Any other value outside develop refuses to send and logs an error. |
+| `EMAIL_FROM` | Sender address for `smtp` and `resend`, for example `Lean Coffee <no-reply@example.com>`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | SMTP server for `EMAIL_PROVIDER=smtp`. Port 465 uses TLS. Other ports use STARTTLS when the server offers it. |
+| `RESEND_API_KEY` | API key for `EMAIL_PROVIDER=resend`. |
+
+### Values per environment
+
+| Variable | Local `.env.local` (develop) | Vercel Preview (staging) | Vercel Production |
+| --- | --- | --- | --- |
+| `BETTER_AUTH_SECRET` | Develop-only value | Staging-only value | Production-only value |
+| `BETTER_AUTH_URL` | `http://localhost:3000` | The stable staging URL | The production URL |
+| `EMAIL_PROVIDER` | `console` (or `smtp` to test real delivery) | `smtp` or `resend` | `smtp` or `resend` |
+| `EMAIL_FROM`, SMTP or Resend variables | Only when testing a real provider | Required for the chosen provider | Required for the chosen provider |
+
+Preview deployments share the staging database, so they share the staging `BETTER_AUTH_SECRET` and sender settings.
+
+### Gmail app password (free SMTP for the internal MVP)
+
+1. Use a dedicated Gmail account for sending, not a personal one.
+2. Turn on 2-Step Verification for that account in the Google Account security settings.
+3. Open the App passwords page, create a password named "Lean Coffee", and copy the 16-character value. Google shows it once.
+4. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` to the Gmail address, `SMTP_PASSWORD` to the app password, and `EMAIL_FROM` to a sender with that address.
+5. Gmail allows about 500 messages a day to regular accounts. Mail to a Microsoft 365 tenant can land in spam. Send a test to an `@improving.com` inbox and check the spam folder before rollout. If it fails, switch to Resend. Do not change the auth code.
+
+### Resend setup
+
+1. Create an API key in Resend and store it in the secret manager as `RESEND_API_KEY`.
+2. Add a sending domain in Resend and create the DNS records it lists. Wait until Resend shows the domain as verified.
+3. Set `EMAIL_FROM` to an address on that verified domain, and set `EMAIL_PROVIDER=resend`.
+
+### Sign-up domains and existing users
+
+- The global sign-up list (`signupAllowedDomains`) is set by an admin in the Settings panel, or with `--signup-domains=improving.com` in `migrate:auth`. An empty list lets anyone sign up. Matching is exact and case-insensitive.
+- Each board can also limit who may join (`allowedEmailDomains`), set by its board admins.
+- Everyone is signed out when the release is deployed. Existing users sign up once with the same email address. The account links to their existing app user, so their votes, boards and roles stay.
+
+### Rollout order
+
+1. **develop.** Set `EMAIL_PROVIDER=console`. Run `bun run migrate:auth --dry-run`, then `bun run migrate:auth --confirm=lean-coffee-develop`. Add `--signup-domains=improving.com` to set the sign-up list. Sign up with a test address and check the verification link in the server log.
+2. **staging (Vercel Preview).** Only after the user explicitly confirms the target. Set the Preview variables above with `EMAIL_PROVIDER=smtp` or `resend`. Run `migrate:auth --dry-run` against the staging database first, then `--confirm=lean-coffee-staging`. Test delivery to an `@improving.com` inbox and run the two-user check.
+3. **production (Vercel Production).** Only after the user explicitly confirms the target. Set the Production variables first, with `EMAIL_PROVIDER` set to `smtp` or `resend`. Run `migrate:auth --dry-run`, then `--confirm=lean-coffee` only after that confirmation. Deploy, then tell users that they must sign up once with their email address.
+
+The migration never deletes documents. It stops without writing when two app users share a lowercased email. Resolve those by hand first.
+
 ## Prerequisites
 
 1. Install the MongoDB tools on the operator machine:

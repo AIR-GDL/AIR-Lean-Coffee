@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import { getBoardAccess } from '@/lib/boardAccess';
+import { requireSessionUser } from '@/lib/server/session';
 import Topic from '@/models/Topic';
 import WikiCollection from '@/models/WikiCollection';
 import type { WikiCollection as WikiCollectionDto, WikiPage, WikiResponse } from '@/types';
@@ -10,7 +11,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     await connectDB();
     const { slug } = await params;
-    const access = await getBoardAccess(slug, request.headers.get('x-requested-by-email'));
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const access = await getBoardAccess(slug, auth.user);
     if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status });
 
     const [collections, topics] = await Promise.all([

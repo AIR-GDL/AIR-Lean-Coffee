@@ -35,6 +35,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { usePusherBugs, triggerBugEvent } from '@/hooks/usePusherBugs';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 interface BugReport {
   _id: string;
@@ -57,7 +58,8 @@ export default function BugsPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [deletingBugId, setDeletingBugId] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { user, isLoading: isUserLoading } = useCurrentUser();
+  const isAuthenticated = Boolean(user);
   const [editForm, setEditForm] = useState<{
     title: string;
     description: string;
@@ -76,15 +78,13 @@ export default function BugsPage() {
   });
 
   useEffect(() => {
-    // Check authentication
-    const storedUser = sessionStorage.getItem('lean-coffee-user');
-    if (!storedUser) {
+    if (isUserLoading) return;
+    if (!isAuthenticated) {
       router.push('/');
       return;
     }
-    setIsAuthenticated(true);
     fetchBugs();
-  }, [router]);
+  }, [router, isUserLoading, isAuthenticated]);
 
   // Subscribe to Pusher events for real-time updates
   usePusherBugs({

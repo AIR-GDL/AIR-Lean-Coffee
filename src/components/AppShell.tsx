@@ -59,10 +59,10 @@ export function AppShell({
 
   useEffect(() => {
     if (!shouldFetchBoards) return;
-    fetchUserBoards(user.email)
+    fetchUserBoards()
       .then(setFetchedBoards)
       .catch((error) => console.error('Failed to load boards for the app shell:', error));
-  }, [shouldFetchBoards, user.email]);
+  }, [shouldFetchBoards]);
 
   useEffect(() => {
     if (!boardSlug) return;
@@ -119,11 +119,10 @@ export function AppShell({
           onClose={closeWrapped}
           boardSlug={boardSlug}
           boardName={boardName}
-          userEmail={user.email}
         />
       )}
       {isAdmin && (
-        <SettingsDialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen} user={user} />
+        <SettingsDialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
       )}
     </AppShellContext.Provider>
   );

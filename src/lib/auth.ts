@@ -1,0 +1,181 @@
+import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { mongodbAdapter } from 'better-auth/adapters/mongodb';
+import { nextCookies } from 'better-auth/next-js';
+import { MongoClient } from 'mongodb';
+import { validateEnvironmentConfig } from '@/lib/environment';
+import connectDB from '@/lib/mongodb';
+import { sendEmail } from '@/lib/server/email';
+import { accountExistsNotice, resetPassword, verifyEmail } from '@/lib/server/emailTemplates';
+import { getSignupAllowedDomains } from '@/models/GlobalSettings';
+import User from '@/models/User';
+
+const MONGODB_URI = process.env.MONGODB_URI;
+const MONGODB_DB_NAME = process.env.MONGODB_DB_NAME;
+
+if (!MONGODB_URI) {
+  throw new Error('Please define the MONGODB_URI environment variable inside .env.local');
+}
+
+if (!MONGODB_DB_NAME) {
+  throw new Error('Please define the MONGODB_DB_NAME environment variable inside .env.local');
+}
+
+validateEnvironmentConfig(process.env.APP_ENV, MONGODB_DB_NAME);
+
+const SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24;
+const VERIFICATION_EXPIRES_IN_SECONDS = 60 * 60 * 24;
+const RESET_PASSWORD_EXPIRES_IN_SECONDS = 60 * 60;
+const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_SIGN_UP_PATH = '/sign-up/email';
+
+// Dedicated client for Better Auth. Cached on globalThis so hot reloads reuse one connection pool.
+const globalForAuth = globalThis as typeof globalThis & {
+  leanCoffeeAuthMongoClient?: MongoClient;
+};
+
+function getAuthMongoClient(): MongoClient {
+  if (!globalForAuth.leanCoffeeAuthMongoClient) {
+    globalForAuth.leanCoffeeAuthMongoClient = new MongoClient(MONGODB_URI!);
+  }
+
+  return globalForAuth.leanCoffeeAuthMongoClient;
+}
+
+function getAppBaseUrl(): string {
+  const baseUrl = process.env.BETTER_AUTH_URL;
+
+  if (!baseUrl) {
+    throw new Error('BETTER_AUTH_URL is not set. Check .env.local.example.');
+  }
+
+  return baseUrl.replace(/\/+$/, '');
+}
+
+function getEmailDomain(email: string): string {
+  const atIndex = email.lastIndexOf('@');
+
+  return atIndex === -1 ? '' : email.slice(atIndex + 1);
+}
+
+// Rejects sign-ups outside the configured allowlist. An empty allowlist allows any domain.
+async function assertSignupDomainAllowed(email: string): Promise<void> {
+  await connectDB();
+
+  const allowedDomains = await getSignupAllowedDomains();
+
+  if (allowedDomains.length === 0) {
+    return;
+  }
+
+  if (!allowedDomains.includes(getEmailDomain(email))) {
+    throw new APIError('FORBIDDEN', {
+      message: `Sign-up is limited to: ${allowedDomains.join(', ')}`,
+    });
+  }
+}
+
+// Sends the "account already exists" notice without blocking the sign-up response
+function queueAccountExistsNotice(user: { name: string; email: string }): void {
+  const baseUrl = getAppBaseUrl();
+  const content = accountExistsNotice({
+    name: user.name,
+    signInUrl: `${baseUrl}/sign-in`,
+    resetUrl: `${baseUrl}/reset-password`,
+  });
+
+  void sendEmail({ to: user.email, ...content }).catch((error: unknown) => {
+    console.error('[auth] Failed to send account exists notice.', error);
+  });
+}
+
+// Keeps the app User document in step with the Better Auth user. Existing users keep their roles and boards.
+async function linkAppUser(user: { name: string; email: string }): Promise<void> {
+  await connectDB();
+
+  const email = user.email.trim().toLowerCase();
+
+  await User.updateOne(
+    { email },
+    { $setOnInsert: { name: user.name } },
+    { upsert: true },
+  );
+}
+
+export const auth = betterAuth({
+  database: mongodbAdapter(getAuthMongoClient().db(MONGODB_DB_NAME)),
+  secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: process.env.BETTER_AUTH_URL,
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    minPasswordLength: MIN_PASSWORD_LENGTH,
+    resetPasswordTokenExpiresIn: RESET_PASSWORD_EXPIRES_IN_SECONDS,
+    sendResetPassword: async ({ user, url }) => {
+      const content = resetPassword({ name: user.name, url });
+
+      await sendEmail({ to: user.email, ...content });
+    },
+    // Only called when requireEmailVerification is true, so the existing account owner gets a notice
+    onExistingUserSignUp: async ({ user }) => {
+      queueAccountExistsNotice(user);
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    expiresIn: VERIFICATION_EXPIRES_IN_SECONDS,
+    sendVerificationEmail: async ({ user, url }) => {
+      const content = verifyEmail({ name: user.name, url });
+
+      await sendEmail({ to: user.email, ...content });
+    },
+  },
+  session: {
+    expiresIn: SESSION_EXPIRES_IN_SECONDS,
+    updateAge: SESSION_UPDATE_AGE_SECONDS,
+  },
+  rateLimit: {
+    enabled: true,
+    storage: 'database',
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== EMAIL_SIGN_UP_PATH) {
+        return;
+      }
+
+      const email = typeof ctx.body?.email === 'string' ? ctx.body.email.trim().toLowerCase() : '';
+
+      if (!email) {
+        return;
+      }
+
+      await assertSignupDomainAllowed(email);
+    }),
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          await linkAppUser(user);
+        },
+      },
+    },
+  },
+  advanced: {
+    // Email sends run in the background so response time does not reveal whether an account exists.
+    backgroundTasks: {
+      handler: (task) => {
+        task.catch((error: unknown) => {
+          console.error('[auth] Background task failed.', error);
+        });
+      },
+    },
+  },
+  plugins: [nextCookies()],
+});
+
+export type AuthSession = typeof auth.$Infer.Session;
+export type AuthUser = typeof auth.$Infer.Session.user;

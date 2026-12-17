@@ -1,34 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import User from '@/models/User';
 import AppSettings from '@/models/AppSettings';
 
+/** Lists the boards the signed-in user belongs to. */
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
 
-    const { searchParams } = new URL(request.url);
-    const email = searchParams.get('email');
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
 
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email query parameter is required' },
-        { status: 400 }
-      );
-    }
-
-    const user = await User.findOne({ email: email.toLowerCase() });
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
-    const boards = await Board.find({ _id: { $in: user.boards } })
+    const boards = await Board.find({ _id: { $in: me.boards } })
       .sort({ updatedAt: -1 })
       .lean();
 
@@ -48,44 +35,40 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/** Creates a board. The signed-in user becomes its creator, admin and member. */
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
 
-    const body = await request.json();
-    const { name, password, userEmail } = body;
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
 
-    if (!name || !userEmail) {
+    const body = await request.json();
+    const { name, password } = body;
+
+    if (!name || typeof name !== 'string') {
       return NextResponse.json(
-        { error: 'Board name and userEmail are required' },
+        { error: 'Board name is required' },
         { status: 400 }
       );
     }
 
-    const user = await User.findOne({ email: userEmail.toLowerCase() });
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
     let hashedPassword: string | undefined;
-    if (password && password.trim()) {
+    if (typeof password === 'string' && password.trim()) {
       hashedPassword = await bcrypt.hash(password.trim(), 10);
     }
 
     const board = await Board.create({
       name: name.trim(),
       password: hashedPassword,
-      createdBy: user._id,
-      admins: [user._id],
-      members: [user._id],
+      createdBy: me._id,
+      admins: [me._id],
+      members: [me._id],
     });
 
     // Add board to user's boards list
-    await User.findByIdAndUpdate(user._id, {
+    await User.findByIdAndUpdate(me._id, {
       $addToSet: { boards: board._id },
     });
 

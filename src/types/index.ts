@@ -9,6 +9,8 @@ export interface Board {
   createdBy: string;
   admins: string[];
   members: string[];
+  /** Lowercased email domains allowed to join. Empty means anyone can join. */
+  allowedEmailDomains?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -120,9 +122,14 @@ export interface GlobalSettings {
   wrappedMusicEnabled: boolean;
 }
 
+/** Stored on the global settings document. Never returned by the public settings API. */
+export interface SignupPolicySettings {
+  /** Lowercased email domains allowed to sign up. An empty list allows any domain. */
+  signupAllowedDomains: string[];
+}
+
 export interface UpdateTopicRequest {
   action?: 'VOTE';
-  userEmail?: string;
   status?: 'to-discuss' | 'discussing' | 'discussed';
   title?: string;
   description?: string;

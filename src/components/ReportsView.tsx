@@ -34,7 +34,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 interface ReportsViewProps {
   boardSlug?: string;
-  userEmail: string;
 }
 
 const RANGE_OPTIONS: { value: BoardReportRange; label: string; comparison: string }[] = [
@@ -207,7 +206,7 @@ function TopicList({
   );
 }
 
-export default function ReportsView({ boardSlug, userEmail }: ReportsViewProps) {
+export default function ReportsView({ boardSlug }: ReportsViewProps) {
   const [range, setRange] = useState<BoardReportRange>('12m');
   const [report, setReport] = useState<BoardReport | null>(null);
   const [error, setError] = useState('');
@@ -218,7 +217,7 @@ export default function ReportsView({ boardSlug, userEmail }: ReportsViewProps) 
   useEffect(() => {
     if (!boardSlug) return;
     let isCurrent = true;
-    fetchBoardReport(boardSlug, range, userEmail)
+    fetchBoardReport(boardSlug, range)
       .then((data) => {
         if (!isCurrent) return;
         setReport(data);
@@ -233,7 +232,7 @@ export default function ReportsView({ boardSlug, userEmail }: ReportsViewProps) 
     return () => {
       isCurrent = false;
     };
-  }, [boardSlug, range, userEmail]);
+  }, [boardSlug, range]);
 
   const option = RANGE_OPTIONS.find((item) => item.value === range) ?? RANGE_OPTIONS[2];
   const totals = report?.totals;

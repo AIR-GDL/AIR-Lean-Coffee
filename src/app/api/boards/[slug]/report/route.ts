@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import Topic from '@/models/Topic';
 import User from '@/models/User';
@@ -7,18 +8,16 @@ import { REPORT_RANGES, buildBoardReport, type ReportTopic } from '@/lib/boardRe
 import type { BoardReportRange } from '@/types';
 
 /**
- * Board activity report for a time range. The requester is sent in
- * `X-Requested-By-Email` (identity is client-side, see CLAUDE.md) and must be
- * a member of the board.
+ * Board activity report for a time range. The requester is the signed-in user from
+ * the Better Auth session and must be a member of the board.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     await connectDB();
     const { slug } = await params;
-    const requestedByEmail = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
-    if (!requestedByEmail) {
-      return NextResponse.json({ error: 'X-Requested-By-Email header is required' }, { status: 400 });
-    }
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
 
     const range = (request.nextUrl.searchParams.get('range') ?? '12m') as BoardReportRange;
     if (!REPORT_RANGES.includes(range)) {
@@ -31,8 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const memberIds = new Set([...board.admins, ...board.members].map((id) => id.toString()));
-    const requester = await User.findOne({ email: requestedByEmail }).select('_id').lean();
-    if (!requester || !memberIds.has(requester._id.toString())) {
+    if (!memberIds.has(me._id.toString())) {
       return NextResponse.json({ error: 'Only board members can view reports' }, { status: 403 });
     }
 

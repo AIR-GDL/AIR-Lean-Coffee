@@ -1,34 +1,55 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { sanitizeLinkTitles, sanitizeTopicLinks } from '@/lib/topicLinks';
 import { sanitizeTopicHtml } from '@/lib/richText';
+import { requireSessionUser } from '@/lib/server/session';
 import connectDB from '@/lib/mongodb';
 import Topic from '@/models/Topic';
 import User from '@/models/User';
 import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
+import { isBoardMember } from '@/lib/boardAccess';
+
+// Fields a member may change through the general update. Everything else is ignored.
+const EDITABLE_TOPIC_FIELDS = ['title', 'description', 'links', 'linkTitles', 'archived'] as const;
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     await connectDB();
-    
+
     const { id } = await params;
     const body = await request.json();
 
+    if (!mongoose.isValidObjectId(id)) {
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+    }
+
+    // Load the topic first so every change is checked against its board.
+    const existingTopic = await Topic.findById(id).select('boardId').lean();
+
+    if (!existingTopic) {
+      return NextResponse.json(
+        { error: 'Topic not found' },
+        { status: 404 }
+      );
+    }
+
+    if (!(await isBoardMember(existingTopic.boardId, session.user._id))) {
+      return NextResponse.json({ error: 'Only board members can do this' }, { status: 403 });
+    }
+
     // Check if this is a vote action
     if (body.action === 'VOTE') {
-      const { userEmail } = body;
+      // The voter is the signed-in user, never an email sent by the browser.
+      const userEmailLower = session.user.email;
 
-      if (!userEmail) {
-        return NextResponse.json(
-          { error: 'User email is required for voting' },
-          { status: 400 }
-        );
-      }
-
-      // Find the user
-      const user = await User.findOne({ email: userEmail.toLowerCase() });
+      // Load the user document, which is saved below when votes change.
+      const user = await User.findById(session.user._id);
 
       if (!user) {
         return NextResponse.json(
@@ -48,7 +69,6 @@ export async function PUT(
       }
 
       // Check if user already voted on this topic (toggle vote)
-      const userEmailLower = userEmail.toLowerCase();
       const hasVoted = topic.votedBy.includes(userEmailLower);
 
       if (hasVoted) {
@@ -191,14 +211,26 @@ export async function PUT(
       return NextResponse.json(topic, { status: 200 });
     }
 
-    // General update
-    const update = { ...body };
-    if (typeof body.description === 'string') update.description = sanitizeTopicHtml(body.description);
-    if (body.links !== undefined) update.links = sanitizeTopicLinks(body.links);
+    // General update: only whitelisted fields are written. Board, author, votes and votedBy
+    // can never change through this route, and any other body field is ignored.
+    const update: Record<string, unknown> = {};
+    for (const field of EDITABLE_TOPIC_FIELDS) {
+      if (body[field] !== undefined) update[field] = body[field];
+    }
+
+    if (update.title !== undefined && (typeof update.title !== 'string' || update.title.trim().length === 0)) {
+      return NextResponse.json({ error: 'title must be a non-empty string' }, { status: 400 });
+    }
+    if (update.archived !== undefined && typeof update.archived !== 'boolean') {
+      return NextResponse.json({ error: 'archived must be true or false' }, { status: 400 });
+    }
+
+    if (typeof update.description === 'string') update.description = sanitizeTopicHtml(update.description);
+    if (update.links !== undefined) update.links = sanitizeTopicLinks(update.links);
     if (body.linkTitles !== undefined) {
       const linksForTitles = (update.links as string[] | undefined) ?? (await Topic.findById(id).select('links').lean())?.links ?? [];
       update.linkTitles = sanitizeLinkTitles(body.linkTitles, linksForTitles);
-    } else if (body.links !== undefined) {
+    } else if (update.links !== undefined) {
       const existing = (await Topic.findById(id).select('linkTitles').lean())?.linkTitles ?? [];
       update.linkTitles = sanitizeLinkTitles(existing, update.links as string[]);
     }
@@ -232,10 +264,31 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     await connectDB();
-    
+
     const { id } = await params;
-    
+
+    if (!mongoose.isValidObjectId(id)) {
+      return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+    }
+
+    // Check the topic's board before deleting anything.
+    const existingTopic = await Topic.findById(id).select('boardId').lean();
+
+    if (!existingTopic) {
+      return NextResponse.json(
+        { error: 'Topic not found' },
+        { status: 404 }
+      );
+    }
+
+    if (!(await isBoardMember(existingTopic.boardId, session.user._id))) {
+      return NextResponse.json({ error: 'Only board members can do this' }, { status: 403 });
+    }
+
     const topic = await Topic.findByIdAndDelete(id);
 
     if (!topic) {

@@ -1,57 +1,29 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { User } from '@/types';
-import { LoginForm } from '@/components/login-form';
+import { mutate } from 'swr';
+import { SignInForm } from '@/components/auth/SignInForm';
 import BoardList from '@/components/BoardList';
+import { signOut } from '@/lib/auth-client';
+import { CURRENT_USER_KEY, useCurrentUser } from '@/hooks/useCurrentUser';
 
 export default function Home() {
-  const [user, setUser] = useState<User | null>(null);
-  const [isHydrated, setIsHydrated] = useState(false);
+  const { user, isLoading } = useCurrentUser();
 
-  useEffect(() => {
+  const handleLogout = async () => {
     try {
-      const storedUser = sessionStorage.getItem('lean-coffee-user');
-      if (storedUser) {
-        setUser(JSON.parse(storedUser));
-      }
+      await signOut();
     } catch (error) {
-      console.error('Failed to load user from sessionStorage:', error);
-    } finally {
-      setIsHydrated(true);
+      console.error('Failed to sign out:', error);
     }
-  }, []);
-
-  const handleRegister = (newUser: User) => {
-    setUser(newUser);
-    try {
-      sessionStorage.setItem('lean-coffee-user', JSON.stringify(newUser));
-    } catch (error) {
-      console.error('Failed to save user to sessionStorage:', error);
-    }
+    await mutate(CURRENT_USER_KEY, null);
   };
 
-  const handleLogout = () => {
-    setUser(null);
-    try {
-      sessionStorage.removeItem('lean-coffee-user');
-    } catch (error) {
-      console.error('Failed to clear sessionStorage:', error);
-    }
-  };
-
-  if (!isHydrated) {
+  if (isLoading) {
     return null;
   }
 
   if (!user) {
-    return (
-      <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
-        <div className="flex w-full max-w-4xl flex-col gap-6">
-          <LoginForm onRegister={handleRegister} />
-        </div>
-      </div>
-    );
+    return <SignInForm />;
   }
 
   return <BoardList user={user} onLogout={handleLogout} />;

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import { getSessionUser, requireSessionUser } from '@/lib/server/session';
+import { normalizeEmailDomains } from '@/lib/boardAccess';
 import GlobalSettingsModel, {
   GLOBAL_SETTINGS_KEY,
   getOrCreateGlobalSettings,
+  getSignupAllowedDomains,
   toGlobalSettings,
 } from '@/models/GlobalSettings';
-import User from '@/models/User';
 import type { GlobalSettings } from '@/types';
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -96,13 +98,21 @@ function validateGlobalSettings(candidate: Record<keyof GlobalSettings, unknown>
   };
 }
 
-export async function GET() {
+// Public settings are returned to everyone. The sign-up domain list is returned to global admins only.
+export async function GET(request: NextRequest) {
   try {
     await connectDB();
 
     const settings = await getOrCreateGlobalSettings();
+    const me = await getSessionUser(request);
 
-    return NextResponse.json(settings);
+    if (!me?.roles?.includes('admin')) {
+      return NextResponse.json(settings);
+    }
+
+    const signupAllowedDomains = await getSignupAllowedDomains();
+
+    return NextResponse.json({ ...settings, signupAllowedDomains });
   } catch (error) {
     console.error('Failed to fetch global settings:', error);
     return NextResponse.json(
@@ -116,6 +126,10 @@ export async function PUT(request: NextRequest) {
   try {
     await connectDB();
 
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
+
     const body: unknown = await request.json();
 
     if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -127,20 +141,8 @@ export async function PUT(request: NextRequest) {
 
     const payload = body as Record<string, unknown>;
 
-    // Identity is sent by the client (no server session), so the admin check
-    // below compares the role stored in MongoDB, not anything the client claims.
-    const requestedByEmail = payload.requestedByEmail;
-
-    if (typeof requestedByEmail !== 'string' || requestedByEmail.trim() === '') {
-      return NextResponse.json(
-        { error: 'requestedByEmail is required' },
-        { status: 401 }
-      );
-    }
-
-    const requester = await User.findOne({ email: requestedByEmail.toLowerCase().trim() });
-
-    if (!requester || !requester.roles?.includes('admin')) {
+    // The role comes from the signed-in user's MongoDB record, not from anything the client sends.
+    if (!me.roles?.includes('admin')) {
       return NextResponse.json(
         { error: 'Only admins can change global settings' },
         { status: 403 }
@@ -166,13 +168,25 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    let signupAllowedDomains: string[] | undefined;
+    if (payload.signupAllowedDomains !== undefined) {
+      const normalized = normalizeEmailDomains(payload.signupAllowedDomains);
+      if (normalized.error !== undefined) {
+        return NextResponse.json({ error: normalized.error }, { status: 400 });
+      }
+      signupAllowedDomains = normalized.domains;
+    }
+
     const updated = await GlobalSettingsModel.findOneAndUpdate(
       { key: GLOBAL_SETTINGS_KEY },
-      { $set: validation.value },
+      { $set: { ...validation.value, ...(signupAllowedDomains ? { signupAllowedDomains } : {}) } },
       { new: true, upsert: true, runValidators: true }
     ).lean();
 
-    return NextResponse.json(toGlobalSettings(updated ?? validation.value));
+    return NextResponse.json({
+      ...toGlobalSettings(updated ?? validation.value),
+      signupAllowedDomains: updated?.signupAllowedDomains ?? signupAllowedDomains ?? [],
+    });
   } catch (error) {
     console.error('Failed to update global settings:', error);
     return NextResponse.json(

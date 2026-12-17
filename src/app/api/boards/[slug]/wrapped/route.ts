@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import Topic from '@/models/Topic';
 import User from '@/models/User';
@@ -10,17 +11,16 @@ const MIN_YEAR = 2020;
 
 /**
  * Recap of a board for a year or a month, plus the requester's own stats.
- * The requester is sent in `X-Requested-By-Email` (identity is client-side,
- * see CLAUDE.md) and must be a member of the board.
+ * The requester is the signed-in user from the Better Auth session and must be
+ * a member of the board.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     await connectDB();
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
     const { slug } = await params;
-    const requestedByEmail = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
-    if (!requestedByEmail) {
-      return NextResponse.json({ error: 'X-Requested-By-Email header is required' }, { status: 400 });
-    }
 
     const searchParams = request.nextUrl.searchParams;
     const year = Number(searchParams.get('year'));
@@ -39,9 +39,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
 
-    const requester = await User.findOne({ email: requestedByEmail }).select('name email').lean();
     const memberIds = new Set([...board.admins, ...board.members].map((id) => id.toString()));
-    if (!requester || !memberIds.has(requester._id.toString())) {
+    if (!memberIds.has(me._id.toString())) {
       return NextResponse.json({ error: 'Only board members can view the recap' }, { status: 403 });
     }
 
@@ -58,7 +57,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     ]);
 
     const nameByEmail = new Map(members.map((member) => [member.email.toLowerCase(), member.name]));
-    const stats = buildWrapped(topics as unknown as WrappedTopic[], period, requester, nameByEmail);
+    const stats = buildWrapped(topics as unknown as WrappedTopic[], period, me, nameByEmail);
 
     const response: WrappedResponse = {
       boardName: board.name,

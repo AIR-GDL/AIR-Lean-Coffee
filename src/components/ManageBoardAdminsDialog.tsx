@@ -5,8 +5,9 @@ import useSWR from 'swr';
 import { ChevronsUpDown, Crown, Loader2, Mail, Shield, UserMinus, UserPlus } from 'lucide-react';
 import { DialogHeading } from '@/components/DialogHeading';
 import { Board, BoardAdminSummary, User } from '@/types';
-import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin } from '@/lib/api';
+import { addBoardAdmin, fetchBoardAdmins, removeBoardAdmin, updateBoardSettings } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { EmailDomainsField } from '@/components/EmailDomainsField';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,49 @@ const getInitials = (name: string) =>
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function JoinRestrictionSection({ board, onUpdated }: { board: Board; onUpdated: () => void }) {
+  const savedDomains = board.allowedEmailDomains ?? [];
+  const [domains, setDomains] = useState<string[]>(savedDomains);
+  const [isSaving, setIsSaving] = useState(false);
+  const isDirty = JSON.stringify(domains) !== JSON.stringify(savedDomains);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      await updateBoardSettings(board.slug, { allowedEmailDomains: domains });
+      toast.success('Join rules saved');
+      onUpdated();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save join rules');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <section aria-label="Who can join" className="flex flex-col gap-2">
+      <EmailDomainsField
+        id="board-join-domains"
+        label="Who can join"
+        description="Only people with these email domains can join. Leave empty to allow anyone."
+        value={domains}
+        onChange={setDomains}
+      />
+      {isDirty && (
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setDomains(savedDomains)} disabled={isSaving}>
+            Discard
+          </Button>
+          <Button onClick={handleSave} disabled={isSaving}>
+            {isSaving && <Loader2 className="animate-spin" />}
+            Save join rules
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ManageBoardAdminsDialog({
   open,
   onOpenChange,
@@ -65,8 +109,8 @@ export default function ManageBoardAdminsDialog({
     isLoading: isLoadingAdmins,
     mutate: reloadAdmins,
   } = useSWR(
-    open && isCurrentUserAdmin ? ['board-admins', board.slug, currentUser.email] : null,
-    ([, slug, requestedByEmail]) => fetchBoardAdmins(slug, requestedByEmail),
+    open && isCurrentUserAdmin ? ['board-admins', board.slug] : null,
+    ([, slug]) => fetchBoardAdmins(slug),
     {
       revalidateOnFocus: false,
       onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to load admins'),
@@ -87,7 +131,7 @@ export default function ManageBoardAdminsDialog({
     setIsSubmitting(true);
     setError('');
     try {
-      const result = await addBoardAdmin(board.slug, adminEmail, currentUser.email);
+      const result = await addBoardAdmin(board.slug, adminEmail);
       toast.success(result.message);
       setQuery('');
       await reloadAdmins();
@@ -102,7 +146,7 @@ export default function ManageBoardAdminsDialog({
   const handleRemoveAdmin = async (admin: BoardAdminSummary) => {
     setRemovingEmail(admin.email);
     try {
-      const result = await removeBoardAdmin(board.slug, admin.email, currentUser.email);
+      const result = await removeBoardAdmin(board.slug, admin.email);
       toast.success(result.message);
       onUpdated();
       if (admin._id === currentUser._id) {
@@ -286,6 +330,8 @@ export default function ManageBoardAdminsDialog({
             </FieldDescription>
             {error && <FieldError>{error}</FieldError>}
           </Field>
+
+          <JoinRestrictionSection key={board.slug} board={board} onUpdated={onUpdated} />
         </div>
       </DialogContent>
     </Dialog>

@@ -372,7 +372,6 @@ export default function TopicCard({ topic, user, onVote, canVote, isDraggable = 
                   onChange={setEditedLinks}
                   titles={editedLinkTitles}
                   onTitlesChange={setEditedLinkTitles}
-                  requestedByEmail={user.email}
                 />
               </div>
 

@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
+import { isBoardAdmin, isBoardMember } from '@/lib/boardAccess';
 import AppSettings from '@/models/AppSettings';
 import { getOrCreateGlobalSettings } from '@/models/GlobalSettings';
 
@@ -15,13 +18,24 @@ export async function GET(request: NextRequest) {
   try {
     await connectDB();
 
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
+
     const { searchParams } = new URL(request.url);
     const boardId = searchParams.get('boardId');
 
-    if (!boardId) {
+    if (!boardId || !mongoose.isValidObjectId(boardId)) {
       return NextResponse.json(
         { error: 'boardId query parameter is required' },
         { status: 400 }
+      );
+    }
+
+    if (!(await isBoardMember(boardId, me._id))) {
+      return NextResponse.json(
+        { error: 'Only board members can view settings' },
+        { status: 403 }
       );
     }
 
@@ -62,6 +76,10 @@ export async function POST(request: NextRequest) {
   try {
     await connectDB();
 
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
+
     const settingsData: AppSettingsData = await request.json();
 
     // Validate settings
@@ -84,10 +102,17 @@ export async function POST(request: NextRequest) {
 
     const boardId = settingsData.boardId;
 
-    if (!boardId) {
+    if (!boardId || typeof boardId !== 'string' || !mongoose.isValidObjectId(boardId)) {
       return NextResponse.json(
         { error: 'boardId is required' },
         { status: 400 }
+      );
+    }
+
+    if (!(await isBoardAdmin(boardId, me._id))) {
+      return NextResponse.json(
+        { error: 'Only board admins can change settings' },
+        { status: 403 }
       );
     }
 

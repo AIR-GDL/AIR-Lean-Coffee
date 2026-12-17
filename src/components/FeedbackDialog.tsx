@@ -80,7 +80,6 @@ function FeedbackForm({ user, onDone }: { user: FeedbackDialogProps['user']; onD
           timestamp: new Date().toISOString(),
           userAgent: navigator.userAgent,
           userName: user.name,
-          userEmail: user.email,
         }),
       });
       if (!response.ok) {

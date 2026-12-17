@@ -38,7 +38,6 @@ interface WrappedExperienceProps {
   onClose: () => void;
   boardSlug: string;
   boardName?: string;
-  userEmail: string;
 }
 
 type Phase = 'pick' | 'loading' | 'story' | 'error';
@@ -416,7 +415,7 @@ function Chip({ label, isSelected, isDisabled, onSelect }: { label: string; isSe
 /* Experience                                                          */
 /* ------------------------------------------------------------------ */
 
-export function WrappedExperience({ open, onClose, boardSlug, boardName, userEmail }: WrappedExperienceProps) {
+export function WrappedExperience({ open, onClose, boardSlug, boardName }: WrappedExperienceProps) {
   const [now] = useState(() => new Date());
   const currentYear = now.getFullYear();
   const years = useMemo(
@@ -487,7 +486,7 @@ export function WrappedExperience({ open, onClose, boardSlug, boardName, userEma
     }
     try {
       const [result] = await Promise.all([
-        fetchBoardWrapped(boardSlug, { year, month }, userEmail),
+        fetchBoardWrapped(boardSlug, { year, month }),
         // Keep the loader on screen long enough to feel intentional.
         new Promise((resolve) => setTimeout(resolve, 1200)),
       ]);

@@ -102,7 +102,6 @@ export function TopicLinksField({
   onChange,
   titles,
   onTitlesChange,
-  requestedByEmail,
   disabled = false,
 }: {
   id?: string;
@@ -110,7 +109,6 @@ export function TopicLinksField({
   onChange: (links: string[]) => void;
   titles: LinkTitleMap;
   onTitlesChange: (titles: LinkTitleMap) => void;
-  requestedByEmail?: string;
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState('');
@@ -127,10 +125,9 @@ export function TopicLinksField({
   titlesRef.current = titles;
 
   const loadTitle = async (url: string, { manual = false }: { manual?: boolean } = {}) => {
-    if (!requestedByEmail) return;
     if (pending.includes(url)) return;
     setPending((current) => [...current, url]);
-    const title = await fetchLinkTitle(url, requestedByEmail);
+    const title = await fetchLinkTitle(url);
     setPending((current) => current.filter((item) => item !== url));
     if (!title) {
       if (manual) {
@@ -311,15 +308,13 @@ export function TopicLinksField({
                           <RemoveFormatting />
                         </RowAction>
                       ) : (
-                        requestedByEmail && (
-                          <RowAction
-                            label="Use the page title"
-                            onClick={() => void loadTitle(link, { manual: true })}
-                            disabled={disabled || isLoading}
-                          >
-                            <Sparkles />
-                          </RowAction>
-                        )
+                        <RowAction
+                          label="Use the page title"
+                          onClick={() => void loadTitle(link, { manual: true })}
+                          disabled={disabled || isLoading}
+                        >
+                          <Sparkles />
+                        </RowAction>
                       )}
                     </>
                   )}

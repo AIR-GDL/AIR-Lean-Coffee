@@ -151,11 +151,11 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
 
   useEffect(() => {
     loadBoards();
-  }, [user.email]);
+  }, [user._id]);
 
   const loadBoards = async () => {
     try {
-      const data = await fetchUserBoards(user.email);
+      const data = await fetchUserBoards();
       setBoards(data);
     } catch (error) {
       console.error('Failed to load boards:', error);
@@ -168,7 +168,6 @@ export default function BoardList({ user, onLogout }: BoardListProps) {
     const newBoard = await createBoard({
       name,
       password,
-      userEmail: user.email,
     });
     router.push(`/${newBoard.slug}`);
   };

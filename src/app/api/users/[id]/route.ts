@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
 import User from '@/models/User';
 import { EVENTS, triggerBoardEvent } from '@/lib/pusher-server';
 import Board from '@/models/Board';
@@ -19,14 +20,18 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+    const me = session.user;
+
     await connectDB();
 
     const { id } = await params;
     const body = await request.json();
 
-    if (!id) {
+    if (!id || !mongoose.isValidObjectId(id)) {
       return NextResponse.json(
-        { error: 'User ID is required' },
+        { error: 'A valid user ID is required' },
         { status: 400 }
       );
     }
@@ -39,18 +44,9 @@ export async function PATCH(
       );
     }
 
-    // Identity is client-side, so the requester comes from a header and is
-    // checked against the database before any change.
-    const requestedByEmail = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
-    if (!requestedByEmail) {
-      return NextResponse.json({ error: 'X-Requested-By-Email header is required' }, { status: 400 });
-    }
-    const requester = await User.findOne({ email: requestedByEmail });
-    if (!requester) {
-      return NextResponse.json({ error: 'Requester not found' }, { status: 403 });
-    }
-    const isRequesterAdmin = requester.roles?.includes('admin') ?? false;
-    const isSelf = requester._id.equals(user._id);
+    // The requester is the signed-in user, loaded from the database.
+    const isRequesterAdmin = me.roles?.includes('admin') ?? false;
+    const isSelf = me._id.equals(user._id);
 
     if (body.name !== undefined) {
       if (!isRequesterAdmin && !isSelf) {
@@ -98,19 +94,30 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+    const me = session.user;
+
     await connectDB();
-    
+
     const { id } = await params;
 
-    if (!id) {
+    if (!id || !mongoose.isValidObjectId(id)) {
       return NextResponse.json(
-        { error: 'User ID is required' },
+        { error: 'A valid user ID is required' },
         { status: 400 }
       );
     }
 
+    // Users can remove themselves; removing anyone else needs a global admin.
+    const isRequesterAdmin = me.roles?.includes('admin') ?? false;
+    const isSelf = me._id.equals(id);
+    if (!isSelf && !isRequesterAdmin) {
+      return NextResponse.json({ error: 'Only admins can delete other participants' }, { status: 403 });
+    }
+
     // Read the user's boards before the user is gone, to notify them.
-    const boardIds = mongoose.isValidObjectId(id) ? await boardIdsOf(id) : [];
+    const boardIds = await boardIdsOf(id);
     const result = await User.findByIdAndDelete(id);
 
     if (!result) {

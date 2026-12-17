@@ -1,7 +1,7 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
-import type { GlobalSettings } from '@/types';
+import type { GlobalSettings, SignupPolicySettings } from '@/types';
 
-export interface IGlobalSettings extends Document, GlobalSettings {
+export interface IGlobalSettings extends Document, GlobalSettings, SignupPolicySettings {
   key: string;
 }
 
@@ -71,6 +71,10 @@ const GlobalSettingsSchema = new Schema<IGlobalSettings>({
     type: Boolean,
     default: GLOBAL_SETTINGS_DEFAULTS.wrappedMusicEnabled,
   },
+  signupAllowedDomains: {
+    type: [String],
+    default: [],
+  },
 }, {
   timestamps: true,
 });
@@ -102,6 +106,17 @@ export async function getOrCreateGlobalSettings(): Promise<GlobalSettings> {
   ).lean();
 
   return toGlobalSettings(doc ?? {});
+}
+
+// Returns the normalized sign-up domain allowlist. An empty list means any domain may sign up
+export async function getSignupAllowedDomains(): Promise<string[]> {
+  const doc = await GlobalSettingsModel.findOne({ key: GLOBAL_SETTINGS_KEY })
+    .select('signupAllowedDomains')
+    .lean();
+
+  return (doc?.signupAllowedDomains ?? [])
+    .map((domain) => domain.trim().toLowerCase())
+    .filter((domain) => domain.length > 0);
 }
 
 export default GlobalSettingsModel;

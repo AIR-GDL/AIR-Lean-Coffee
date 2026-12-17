@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Keyboard, Loader2, Palette, SlidersHorizontal, Sparkles, Timer, type LucideIcon } from 'lucide-react';
-import { useGlobalSettings } from '@/components/GlobalSettingsProvider';
+import { Check, Keyboard, Loader2, Palette, SlidersHorizontal, Sparkles, Timer, UserPlus, type LucideIcon } from 'lucide-react';
+import { useGlobalSettings, type GlobalSettingsView } from '@/components/GlobalSettingsProvider';
+import { EmailDomainsField } from '@/components/EmailDomainsField';
 import { FormSkeleton } from '@/components/ViewSkeletons';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -32,9 +33,8 @@ import {
 import { usePlatformModifier } from '@/hooks/usePlatformModifier';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import type { GlobalSettings, User } from '@/types';
 
-type SectionId = 'general' | 'appearance' | 'board-defaults' | 'wrapped' | 'shortcuts';
+type SectionId = 'general' | 'appearance' | 'sign-up' | 'board-defaults' | 'wrapped' | 'shortcuts';
 
 const SECTION_GROUPS: { label: string; items: { id: SectionId; label: string; icon: LucideIcon }[] }[] = [
   {
@@ -42,6 +42,7 @@ const SECTION_GROUPS: { label: string; items: { id: SectionId; label: string; ic
     items: [
       { id: 'general', label: 'General', icon: SlidersHorizontal },
       { id: 'appearance', label: 'Appearance', icon: Palette },
+      { id: 'sign-up', label: 'Sign-up', icon: UserPlus },
     ],
   },
   {
@@ -69,9 +70,9 @@ const BRAND_COLOR_PRESETS = [
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
-type SettingsErrors = Partial<Record<keyof GlobalSettings, string>>;
+type SettingsErrors = Partial<Record<keyof GlobalSettingsView, string>>;
 
-const validateSettings = (draft: GlobalSettings): SettingsErrors => {
+const validateSettings = (draft: GlobalSettingsView): SettingsErrors => {
   const errors: SettingsErrors = {};
   const isWithin = (value: number, min: number, max: number) =>
     Number.isInteger(value) && value >= min && value <= max;
@@ -119,25 +120,24 @@ const contrastWithWhite = (hex: string) => {
 interface SettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  user: Pick<User, 'email'>;
 }
 
-export function SettingsDialog({ open, onOpenChange, user }: SettingsDialogProps) {
+export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="overflow-hidden p-0 md:max-h-[600px] md:max-w-[760px] lg:max-w-[880px]">
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">App-wide settings for admins.</DialogDescription>
-        {open && <SettingsBody requestedByEmail={user.email} />}
+        {open && <SettingsBody />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function SettingsBody({ requestedByEmail }: { requestedByEmail: string }) {
+function SettingsBody() {
   const { settings, isLoading, saveSettings } = useGlobalSettings();
   const [activeSection, setActiveSection] = useState<SectionId>('general');
-  const [draft, setDraft] = useState<GlobalSettings | null>(null);
+  const [draft, setDraft] = useState<GlobalSettingsView | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const currentDraft = draft ?? settings;
@@ -146,7 +146,7 @@ function SettingsBody({ requestedByEmail }: { requestedByEmail: string }) {
   const isDirty = JSON.stringify(currentDraft) !== JSON.stringify(settings);
   const activeLabel = ALL_SECTIONS.find((section) => section.id === activeSection)?.label;
 
-  const updateDraft = <Key extends keyof GlobalSettings>(key: Key, value: GlobalSettings[Key]) => {
+  const updateDraft = <Key extends keyof GlobalSettingsView>(key: Key, value: GlobalSettingsView[Key]) => {
     setDraft({ ...currentDraft, [key]: value });
   };
 
@@ -154,7 +154,7 @@ function SettingsBody({ requestedByEmail }: { requestedByEmail: string }) {
     if (hasErrors || !isDirty) return;
     setIsSaving(true);
     try {
-      const saved = await saveSettings(requestedByEmail, currentDraft);
+      const saved = await saveSettings(currentDraft);
       setDraft(saved);
       toast.success('Settings saved');
     } catch (error) {
@@ -225,6 +225,9 @@ function SettingsBody({ requestedByEmail }: { requestedByEmail: string }) {
               {activeSection === 'appearance' && (
                 <AppearanceSection draft={currentDraft} errors={errors} onChange={updateDraft} />
               )}
+              {activeSection === 'sign-up' && (
+                <SignUpSection draft={currentDraft} errors={errors} onChange={updateDraft} />
+              )}
               {activeSection === 'board-defaults' && (
                 <BoardDefaultsSection draft={currentDraft} errors={errors} onChange={updateDraft} />
               )}
@@ -255,9 +258,9 @@ function SettingsBody({ requestedByEmail }: { requestedByEmail: string }) {
 }
 
 interface SectionProps {
-  draft: GlobalSettings;
+  draft: GlobalSettingsView;
   errors: SettingsErrors;
-  onChange: <Key extends keyof GlobalSettings>(key: Key, value: GlobalSettings[Key]) => void;
+  onChange: <Key extends keyof GlobalSettingsView>(key: Key, value: GlobalSettingsView[Key]) => void;
 }
 
 function GeneralSection({ draft, errors, onChange }: SectionProps) {
@@ -481,6 +484,24 @@ function WrappedSection({ draft, errors, onChange }: SectionProps) {
           onCheckedChange={(checked) => onChange('wrappedMusicEnabled', checked)}
         />
       </Field>
+    </FieldGroup>
+  );
+}
+
+function SignUpSection({ draft, errors, onChange }: SectionProps) {
+  return (
+    <FieldGroup>
+      <p className="text-muted-foreground text-sm">
+        Controls who can create an account. Board-level restrictions are set on each board.
+      </p>
+      <EmailDomainsField
+        id="settings-signup-domains"
+        label="Allowed email domains"
+        description="Leave empty to let anyone sign up."
+        value={draft.signupAllowedDomains ?? []}
+        error={errors.signupAllowedDomains}
+        onChange={(domains) => onChange('signupAllowedDomains', domains)}
+      />
     </FieldGroup>
   );
 }

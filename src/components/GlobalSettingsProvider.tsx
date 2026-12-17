@@ -3,7 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import useSWR from 'swr';
 import { getGlobalSettings, updateGlobalSettings } from '@/lib/api';
-import type { GlobalSettings } from '@/types';
+import type { GlobalSettings, SignupPolicySettings } from '@/types';
+
+/** Public settings, plus the sign-up domain list that the server returns to global admins only. */
+export type GlobalSettingsView = GlobalSettings & Partial<SignupPolicySettings>;
 
 export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
   appName: 'Lean Coffee',
@@ -20,9 +23,9 @@ const GLOBAL_SETTINGS_KEY = '/api/global-settings';
 const BRAND_COLOR_STORAGE_KEY = 'lean-coffee-brand-color';
 
 interface GlobalSettingsContextValue {
-  settings: GlobalSettings;
+  settings: GlobalSettingsView;
   isLoading: boolean;
-  saveSettings: (requestedByEmail: string, changes: Partial<GlobalSettings>) => Promise<GlobalSettings>;
+  saveSettings: (changes: Partial<GlobalSettingsView>) => Promise<GlobalSettingsView>;
 }
 
 const GlobalSettingsContext = createContext<GlobalSettingsContextValue | null>(null);
@@ -51,8 +54,8 @@ export function GlobalSettingsProvider({ children }: { children: React.ReactNode
   }, [data]);
 
   const saveSettings = useCallback(
-    async (requestedByEmail: string, changes: Partial<GlobalSettings>) => {
-      const updated = await updateGlobalSettings(requestedByEmail, changes);
+    async (changes: Partial<GlobalSettingsView>) => {
+      const updated = await updateGlobalSettings(changes);
       await mutate(updated, { revalidate: false });
       return updated;
     },

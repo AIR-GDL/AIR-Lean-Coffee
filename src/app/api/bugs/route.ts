@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
 import mongoose from 'mongoose';
 
 const FEEDBACK_TYPES = ['bug', 'idea', 'other'] as const;
@@ -21,6 +22,9 @@ const BugReport = mongoose.models.BugReport || mongoose.model('BugReport', bugRe
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     await connectDB();
     const body = await request.json();
 
@@ -59,8 +63,9 @@ export async function POST(request: NextRequest) {
       severity: isBug ? body.severity : 'low',
       timestamp: body.timestamp || new Date().toISOString(),
       userAgent: body.userAgent || '',
-      userName: body.userName || '',
-      userEmail: body.userEmail || '',
+      // The reporter is the signed-in user, never the name or email sent by the browser.
+      userName: session.user.name,
+      userEmail: session.user.email,
       status: 'open',
     });
 
@@ -82,11 +87,18 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     await connectDB();
 
-    const bugs = await BugReport.find({})
+    // Global admins see every report. Everyone else sees only the reports they submitted.
+    const isGlobalAdmin = session.user.roles?.includes('admin') ?? false;
+    const filter = isGlobalAdmin ? {} : { userEmail: session.user.email };
+
+    const bugs = await BugReport.find(filter)
       .sort({ createdAt: -1 })
       .limit(50);
 

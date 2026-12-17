@@ -14,6 +14,8 @@ bun run start               # serve the production build
 bun run lint                # oxlint over the repo (ESLint was removed)
 bun run migrate:boards      # one-off data migration to the multi-board model (needs APP_ENV and --confirm, see Environment)
 bun run rollback:boards     # reverts the board migration (needs APP_ENV and --confirm, see Environment)
+bun run migrate:auth --dry-run   # reports the Better Auth migration plan and writes nothing (needs APP_ENV, see Environment)
+bun run migrate:auth --confirm=<dbName> [--signup-domains=improving.com]   # ensures auth indexes and links accounts (needs APP_ENV and --confirm)
 bash scripts/copy-database.sh <source-db> <target-db> [--dry-run]   # copy into a develop or staging database
 ```
 
@@ -31,6 +33,9 @@ Required environment variables live in `.env.local` (copy from `.env.local.examp
 - The mapping lives in `src/lib/environment.ts`, which the app and the scripts import. Do not redeclare it in a script.
 - `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` (server).
 - `NEXT_PUBLIC_PUSHER_KEY`, `NEXT_PUBLIC_PUSHER_CLUSTER` (client). These are inlined at build time, so redeploy after changing them.
+- `BETTER_AUTH_SECRET` (required, different per environment, never committed) and `BETTER_AUTH_URL` (public origin of the deployment, used in email links).
+- `EMAIL_PROVIDER` (`console`, `smtp` or `resend`). `console` is allowed only when `APP_ENV=develop`. `EMAIL_FROM` is the sender for `smtp` and `resend`.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (when `EMAIL_PROVIDER=smtp`) and `RESEND_API_KEY` (when `EMAIL_PROVIDER=resend`). See `docs/ENVIRONMENTS.md`, "Authentication and email".
 
 Vercel scope rule: Production sets `APP_ENV=production` and `MONGODB_DB_NAME=lean-coffee` (pinned explicitly) with the production Pusher app. Preview sets `APP_ENV=staging` and `MONGODB_DB_NAME=lean-coffee-staging` with the staging Pusher app, and all Preview deployments share the staging database. Local `.env.local` uses `develop` and `lean-coffee-develop` with the develop Pusher app. Each environment has its own Pusher Channels app.
 
@@ -50,9 +55,9 @@ Missing Pusher variables do not crash the app. Server code logs a warning and fa
 
 **Database layer.** `src/lib/mongodb.ts` exports a cached `connectDB()`, reused across hot reloads and serverless invocations, with `bufferCommands: false`. Models in `src/models/` guard with `mongoose.models.X ||` to avoid recompilation errors in dev. `mongoose` is listed in `serverExternalPackages` in `next.config.ts`; keep it there.
 
-**Identity is client-side.** There is no server session. The signed-in user is stored in `sessionStorage` under `lean-coffee-user` (name and email). The client sends it to the server as the `X-User-Info` header for Pusher presence auth, and API bodies carry `email` or `requestedByEmail` fields. Treat every identity field the server receives as untrusted client input. Authorization checks such as board admin rights need to be validated against the database, not just against values the client sent.
+**Identity and sessions.** Users sign in with email and password through Better Auth (`src/lib/auth.ts`, mounted at `src/app/api/auth/[...all]/route.ts`). Email must be verified before the first sign-in. The server keeps a session cookie. Routes call `requireSessionUser(request)` from `src/lib/server/session.ts` to get the app `User`, or a 401. Never trust identity from headers or request bodies (`X-User-Info`, `X-Requested-By-Email`, `email`, `requestedByEmail` are gone). Board admin rights and membership are checked in the database for the session user. On the client, `useCurrentUser` (`src/hooks/useCurrentUser.ts`) reads the signed-in user from `/api/me`, and `src/lib/auth-client.ts` handles sign-in, sign-up and sign-out. Email is sent by `sendEmail()` in `src/lib/server/email.ts`. Sign-up domain rules live in the global settings (`signupAllowedDomains`) and each board can limit joins (`allowedEmailDomains`).
 
-**Real-time (Pusher).** Every board event travels on that board's channel, `lean-coffee-<boardId>`, and presence is per board, `presence-lean-coffee-<boardId>`. Channel and event names live only in `src/lib/realtime.ts`, which the server and the client both import. Routes publish with `triggerBoardEvent` from `src/lib/pusher-server.ts` after their write. Clients publish only unstored coordination events (`CLIENT_EVENTS`) through `POST /api/pusher/event`, which checks board membership in the database. Components listen with `useBoardChannel(boardId, handlers)`. See the `lc-realtime-pusher` skill before adding an event.
+**Real-time (Pusher).** Every board event travels on that board's channel, `lean-coffee-<boardId>`, and presence is per board, `presence-lean-coffee-<boardId>`. Channel and event names live only in `src/lib/realtime.ts`, which the server and the client both import. Routes publish with `triggerBoardEvent` from `src/lib/pusher-server.ts` after their write. Clients publish only unstored coordination events (`CLIENT_EVENTS`) through `POST /api/pusher/event`. That route and the presence auth route (`/api/pusher/auth`) read the session cookie, not `X-User-Info`, and check board membership in the database. Without a session they return 401. Components listen with `useBoardChannel(boardId, handlers)`. See the `lc-realtime-pusher` skill before adding an event.
 
 **Timer and voting state.** Timer state is persisted on the `Topic` document (`discussionStartTime`, `discussionDurationMinutes`, `discussionExtraSeconds`, `totalTimeDiscussed`, `finalVotes`) so a reload can recover a running discussion. Board settings (including timer duration) are read and written through `api/settings`, which is board-scoped. Votes are per user email (`votedBy`), with 3 votes per user.
 

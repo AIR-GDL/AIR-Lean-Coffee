@@ -51,7 +51,8 @@ interface BoardProps {
   onLogout: () => void;
   timerSettings: TimerSettings;
   setTimerSettings: (value: TimerSettings | ((val: TimerSettings) => TimerSettings)) => void;
-  setUser: React.Dispatch<React.SetStateAction<User | null>>;
+  /** Re-reads the signed-in user (roles, votes remaining) from the session. */
+  refreshUser: () => void;
   selectedParticipants: Set<string>;
   setSelectedParticipants: React.Dispatch<React.SetStateAction<Set<string>>>;
   isSelectMode: boolean;
@@ -87,7 +88,7 @@ export default function Board({
   onLogout, 
   timerSettings, 
   setTimerSettings,
-  setUser,
+  refreshUser,
   selectedParticipants,
   setSelectedParticipants,
   isSelectMode,
@@ -154,8 +155,8 @@ export default function Board({
 
   // Helper to broadcast Pusher events via API
   const broadcastEvent = useCallback(
-    (eventName: RealtimeEvent, data: Record<string, unknown>) => broadcastBoardEvent(boardId, eventName, data, user.email),
-    [boardId, user.email],
+    (eventName: RealtimeEvent, data: Record<string, unknown>) => broadcastBoardEvent(boardId, eventName, data),
+    [boardId],
   );
 
   // Pusher real-time subscriptions
@@ -302,20 +303,20 @@ export default function Board({
     })
   );
 
-  // Update user in state when initialUser changes
+  // Keep the local copy in step with the session user (refreshed through refreshUser)
   useEffect(() => {
-    setUser(initialUser);
+    setLocalUser(initialUser);
   }, [initialUser]);
 
   const sendUserLeftEvent = useCallback((userId: string | undefined) => {
     if (!userId) return;
-    beaconBoardEvent(boardId, EVENTS.USER_LEFT, { userId }, initialUser?.email);
-  }, [boardId, initialUser?.email]);
+    beaconBoardEvent(boardId, EVENTS.USER_LEFT, { userId });
+  }, [boardId]);
 
   // Trigger user-joined event when user loads and user-left when unmounts
   useEffect(() => {
     if (initialUser?._id) {
-      void broadcastBoardEvent(boardId, EVENTS.USER_JOINED, { userId: initialUser._id }, initialUser.email);
+      void broadcastBoardEvent(boardId, EVENTS.USER_JOINED, { userId: initialUser._id });
 
       const handleBeforeUnload = () => {
         sendUserLeftEvent(initialUser._id);
@@ -334,7 +335,7 @@ export default function Board({
         });
       };
     }
-  }, [initialUser?._id, initialUser?.email, sendUserLeftEvent, boardId]);
+  }, [initialUser?._id, sendUserLeftEvent, boardId]);
 
   // Update current user when users list changes (vote returns)
   // Also check if user still exists (wasn't deleted by another session)
@@ -352,10 +353,8 @@ export default function Board({
       const rolesChanged = JSON.stringify(updatedUser.roles) !== JSON.stringify(user.roles);
       const votesChanged = updatedUser.votesRemaining !== user.votesRemaining;
       if (rolesChanged || votesChanged) {
-        setUser(updatedUser);
         setLocalUser(updatedUser);
-        // Also update sessionStorage
-        sessionStorage.setItem('lean-coffee-user', JSON.stringify(updatedUser));
+        refreshUser();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -485,12 +484,12 @@ export default function Board({
     try {
       const response = await updateTopic(topicId, {
         action: 'VOTE',
-        userEmail: user.email,
       });
 
       // Update local user state with new votes remaining
       if ('user' in response) {
-        setUser(response.user);
+        setLocalUser(response.user);
+        refreshUser();
       }
 
       await mutate(); // Refresh topics
@@ -1119,7 +1118,6 @@ export default function Board({
                 onChange={setNewTopicLinks}
                 titles={newTopicLinkTitles}
                 onTitlesChange={setNewTopicLinkTitles}
-                requestedByEmail={user.email}
               />
             </div>
           </div>

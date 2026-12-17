@@ -67,7 +67,6 @@ import { Textarea } from '@/components/ui/textarea';
 interface WikiViewProps {
   boardSlug?: string;
   boardId?: string;
-  userEmail: string;
 }
 
 /** Collection colors. Data values for the dots, so literal classes per key are intended. */
@@ -386,7 +385,7 @@ function PageDetail({
 /* View                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProps) {
+export default function WikiView({ boardSlug, boardId }: WikiViewProps) {
   const [data, setData] = useState<WikiResponse | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>({ kind: 'all' });
@@ -405,7 +404,7 @@ export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProp
   useEffect(() => {
     if (!boardSlug) return;
     let isCurrent = true;
-    fetchWiki(boardSlug, userEmail)
+    fetchWiki(boardSlug)
       .then((result) => {
         if (!isCurrent) return;
         setData(result);
@@ -417,7 +416,7 @@ export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProp
     return () => {
       isCurrent = false;
     };
-  }, [boardSlug, userEmail, reloadKey]);
+  }, [boardSlug, reloadKey]);
 
   const pages = useMemo(() => data?.pages ?? [], [data]);
   const collections = useMemo(() => data?.collections ?? [], [data]);
@@ -449,7 +448,7 @@ export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProp
   const handleChangeCollection = async (page: WikiPage, collectionId: string | null) => {
     if (!boardSlug) return;
     try {
-      patchPage(page._id, await updateWikiPage(boardSlug, page._id, { collectionId }, userEmail));
+      patchPage(page._id, await updateWikiPage(boardSlug, page._id, { collectionId }));
       const name = collections.find((item) => item._id === collectionId)?.name ?? 'Unsorted';
       toast.success(`Moved to ${name}`);
     } catch (err) {
@@ -460,7 +459,7 @@ export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProp
   const handleSaveNotes = async (page: WikiPage, notes: string) => {
     if (!boardSlug) return;
     try {
-      patchPage(page._id, await updateWikiPage(boardSlug, page._id, { notes }, userEmail));
+      patchPage(page._id, await updateWikiPage(boardSlug, page._id, { notes }));
       toast.success('Notes saved');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the notes');
@@ -474,10 +473,10 @@ export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProp
   ) => {
     if (!boardSlug) return;
     if (collection) {
-      await updateWikiCollection(boardSlug, collection._id, values, userEmail);
+      await updateWikiCollection(boardSlug, collection._id, values);
       toast.success('Collection updated');
     } else {
-      const created = await createWikiCollection(boardSlug, values, userEmail);
+      const created = await createWikiCollection(boardSlug, values);
       setFilter({ kind: 'collection', id: String(created._id) });
       toast.success(`Created ${values.name}`);
     }
@@ -488,7 +487,7 @@ export default function WikiView({ boardSlug, boardId, userEmail }: WikiViewProp
     if (!boardSlug || !collectionToDelete) return;
     setIsDeleting(true);
     try {
-      await deleteWikiCollection(boardSlug, collectionToDelete._id, userEmail);
+      await deleteWikiCollection(boardSlug, collectionToDelete._id);
       toast.success(`Deleted ${collectionToDelete.name}`, { description: 'Its pages moved to Unsorted.' });
       if (filter.kind === 'collection' && filter.id === collectionToDelete._id) setFilter({ kind: 'all' });
       setCollectionToDelete(null);

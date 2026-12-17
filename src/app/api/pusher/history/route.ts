@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import pusherServer from '@/lib/pusher-server';
+import { requireSessionUser } from '@/lib/server/session';
 
 const ALLOWED_EVENTS = ['history-updated'];
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await requireSessionUser(request);
+    if (!session.user) return session.response;
+
     const { event, data } = await request.json();
 
     if (typeof event !== 'string' || !ALLOWED_EVENTS.includes(event) || !data) {

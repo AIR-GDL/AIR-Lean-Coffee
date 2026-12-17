@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
+import { requireSessionUser } from '@/lib/server/session';
 import Board from '@/models/Board';
 import User from '@/models/User';
 import type { BoardAdminSummary } from '@/types';
 
 /**
  * Lists a board's admins, and the members who could become admins, with names and emails.
- * The requester is sent by the client in `X-Requested-By-Email` (identity is
- * client-side, see CLAUDE.md) and must be a member of the board.
+ * The requester is the signed-in user from the Better Auth session and must be a member of the board.
  */
 export async function GET(
   request: NextRequest,
@@ -15,26 +15,19 @@ export async function GET(
 ) {
   try {
     await connectDB();
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
     const { slug } = await params;
-    const requestedByEmail = request.headers.get('x-requested-by-email')?.trim().toLowerCase();
-
-    if (!requestedByEmail) {
-      return NextResponse.json(
-        { error: 'X-Requested-By-Email header is required' },
-        { status: 400 }
-      );
-    }
 
     const board = await Board.findOne({ slug });
     if (!board) {
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
 
-    const requester = await User.findOne({ email: requestedByEmail });
     const isMember =
-      requester &&
-      (board.members.some((id) => id.toString() === requester._id.toString()) ||
-        board.admins.some((id) => id.toString() === requester._id.toString()));
+      board.members.some((id) => id.toString() === me._id.toString()) ||
+      board.admins.some((id) => id.toString() === me._id.toString());
 
     if (!isMember) {
       return NextResponse.json(
@@ -78,19 +71,23 @@ export async function GET(
   }
 }
 
+/** Adds `adminEmail` as an admin. Only board admins can do this. */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
     await connectDB();
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
     const { slug } = await params;
     const body = await request.json();
-    const { adminEmail, requestedByEmail } = body;
+    const { adminEmail } = body;
 
-    if (!adminEmail || !requestedByEmail) {
+    if (!adminEmail || typeof adminEmail !== 'string') {
       return NextResponse.json(
-        { error: 'adminEmail and requestedByEmail are required' },
+        { error: 'adminEmail is required' },
         { status: 400 }
       );
     }
@@ -104,17 +101,9 @@ export async function POST(
       );
     }
 
-    // Verify the requester is an admin of this board
-    const requester = await User.findOne({ email: requestedByEmail.toLowerCase() });
-    if (!requester) {
-      return NextResponse.json(
-        { error: 'Requester not found' },
-        { status: 404 }
-      );
-    }
-
+    // Verify the signed-in user is an admin of this board
     const isAdmin = board.admins.some(
-      (id) => id.toString() === requester._id.toString()
+      (id) => id.toString() === me._id.toString()
     );
 
     if (!isAdmin) {
@@ -125,7 +114,7 @@ export async function POST(
     }
 
     // Find the user to add as admin
-    const newAdmin = await User.findOne({ email: adminEmail.toLowerCase() });
+    const newAdmin = await User.findOne({ email: adminEmail.trim().toLowerCase() });
 
     if (!newAdmin) {
       return NextResponse.json(
@@ -157,19 +146,23 @@ export async function POST(
   }
 }
 
+/** Removes `adminEmail` from the admins. Only board admins can do this, and never the creator. */
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
     await connectDB();
+    const auth = await requireSessionUser(request);
+    if ('response' in auth) return auth.response;
+    const me = auth.user;
     const { slug } = await params;
     const body = await request.json();
-    const { adminEmail, requestedByEmail } = body;
+    const { adminEmail } = body;
 
-    if (!adminEmail || !requestedByEmail) {
+    if (!adminEmail || typeof adminEmail !== 'string') {
       return NextResponse.json(
-        { error: 'adminEmail and requestedByEmail are required' },
+        { error: 'adminEmail is required' },
         { status: 400 }
       );
     }
@@ -183,17 +176,9 @@ export async function DELETE(
       );
     }
 
-    // Verify the requester is an admin
-    const requester = await User.findOne({ email: requestedByEmail.toLowerCase() });
-    if (!requester) {
-      return NextResponse.json(
-        { error: 'Requester not found' },
-        { status: 404 }
-      );
-    }
-
+    // Verify the signed-in user is an admin of this board
     const isAdmin = board.admins.some(
-      (id) => id.toString() === requester._id.toString()
+      (id) => id.toString() === me._id.toString()
     );
 
     if (!isAdmin) {
@@ -204,7 +189,7 @@ export async function DELETE(
     }
 
     // Cannot remove the board creator from admins
-    const targetUser = await User.findOne({ email: adminEmail.toLowerCase() });
+    const targetUser = await User.findOne({ email: adminEmail.trim().toLowerCase() });
     if (!targetUser) {
       return NextResponse.json(
         { error: 'User not found' },
